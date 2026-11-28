@@ -1,4 +1,74 @@
 package com.pm.bookmyshow.Exceptions;
 
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(UserAlreadyExistsException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handleUserAlreadyExistsException(UserAlreadyExistsException ex){
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.CONFLICT,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
+
+    @ExceptionHandler(UserNotFoundException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handleUserNotFoundException(UserNotFoundException ex){
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.NOT_FOUND,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
+    @ExceptionHandler(EventNotFoundException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handleEventNotFoundException(EventNotFoundException ex){
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.NOT_FOUND,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
+    @ExceptionHandler(PageNotFoundException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handlePageNotFoundException(PageNotFoundException ex){
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.NOT_FOUND,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
+    @ExceptionHandler(RegistrationNotFoundException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handleRegistrationNotFoundException(RegistrationNotFoundException ex){
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.NOT_FOUND,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+    @ExceptionHandler(BadCredentialsException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handleBadCredentials(BadCredentialsException ex) {
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.UNAUTHORIZED,
+                "Invalid email or password"
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
 }
