@@ -2,6 +2,7 @@ package com.pm.bookmyshow.service;
 
 import com.pm.bookmyshow.DTO.EventRequestDTO;
 import com.pm.bookmyshow.DTO.EventResponseDTO;
+import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.Exceptions.EventNotFoundException;
 import com.pm.bookmyshow.Exceptions.PageNotFoundException;
 import com.pm.bookmyshow.model.Event;
@@ -66,7 +67,7 @@ public class EventService {
 //        eventRepository.findEventById(eventId);
 //    }
 
-    private EventResponseDTO toEventResponseDTO(Event event){
+    public EventResponseDTO toEventResponseDTO(Event event){
         return new EventResponseDTO(
                 event.getId(),
                 event.getTitle(),
@@ -76,7 +77,10 @@ public class EventService {
                 event.getLocation(),
                 event.getCapacity(),
                 event.getRegistrations().size(),
-                event.getCapacity() - event.getRegistrations().size()
+                (int) (event.getCapacity() - event.getRegistrations()
+                                        .stream()
+                                        .filter(r -> r.getStatus() == RegistrationStatus.CONFIRMED)
+                                        .count())
         );
     }
 

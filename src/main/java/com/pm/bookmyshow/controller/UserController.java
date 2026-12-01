@@ -33,8 +33,8 @@ public class UserController {
 
     @DeleteMapping
     ResponseEntity<Void> deleteUser(@RequestBody String email){
-        String normalizedEmail = email == null ? "" : email.trim().replaceAll("^\"|\"$", "");
-        userService.deleteUser(normalizedEmail);
+        String standardEmail = email == null ? "" : email.trim().replaceAll("^\"|\"$", "");
+        userService.deleteUser(standardEmail);
 
         return ResponseEntity.noContent().build();
     }

@@ -71,4 +71,13 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(template.getStatusCode()).body(template);
     }
+    @ExceptionHandler(EventSeatsExhausted.class)
+    ResponseEntity<ExceptionTemplateBuilder> handleEventSeatsExhausted(EventSeatsExhausted ex) {
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.CONFLICT,
+                "No more seats left to book"
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
 }

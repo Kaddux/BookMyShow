@@ -9,10 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Authenticated user exposed to controllers. Carries the database id so request
- * handlers never have to trust a client-supplied {@code userId}.
- */
+
 @Getter
 public class AppUserPrincipal implements UserDetails {
 

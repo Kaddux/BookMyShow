@@ -1,14 +1,11 @@
 package com.pm.bookmyshow.service;
 
 
+import com.pm.bookmyshow.DTO.EventResponseDTO;
 import com.pm.bookmyshow.DTO.RegistrationDTO;
 import com.pm.bookmyshow.DTO.RegistrationResponseDTO;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
-import com.pm.bookmyshow.Exceptions.EventNotFoundException;
-import com.pm.bookmyshow.Exceptions.PageNotFoundException;
-import com.pm.bookmyshow.Exceptions.RegistrationNotFoundException;
-import com.pm.bookmyshow.Exceptions.UserAlreadyExistsException;
-import com.pm.bookmyshow.Exceptions.UserNotFoundException;
+import com.pm.bookmyshow.Exceptions.*;
 import com.pm.bookmyshow.model.Event;
 import com.pm.bookmyshow.model.Registration;
 import com.pm.bookmyshow.model.User;
@@ -19,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,7 +34,7 @@ public class RegistrationService {
 
     @Transactional
     public RegistrationResponseDTO registerForEvent(RegistrationDTO registrationDTO){
-        Event event = eventRepository.findEventById(registrationDTO.getEvent_id());
+        Event event = eventRepository.findEventById(registrationDTO.getEvent_id()); //with pessimistic lock
         if(event == null){
             throw new EventNotFoundException("Event not found");
         }
@@ -46,12 +44,26 @@ public class RegistrationService {
             throw new UserNotFoundException("User Not Found");
         }
 
+
+        int remaining =  event.getCapacity() - registrationRepository.countRegistrationByEvent(event);
+
+        if(remaining <= 0){
+            throw new EventSeatsExhausted("No more seats left");
+        }
+
+        Registration reg = registrationRepository.findRegistrationByUserAndEvent(user,event);
+        if(reg != null && reg.getStatus() == RegistrationStatus.CANCELLED){
+            reg.setStatus(RegistrationStatus.CONFIRMED);
+            return toRegistrationResponseDTO(reg);
+        }
+
         Registration registration = new Registration();
         registration.setUser(user);
         registration.setEvent(event);
         registration.setStatus(RegistrationStatus.CONFIRMED);
         registration.setRegisteredAt(LocalDateTime.now());
         registrationRepository.save(registration);
+
 
         List<Registration> registrations = event.getRegistrations();
         if (registrations == null) {
@@ -81,6 +93,9 @@ public class RegistrationService {
     public Page<RegistrationResponseDTO> getAllCancelledRegistrations(UUID userId, int size, int page){
         User user = userRepository.findUserByUserId(userId);
 
+        page = Math.max(0, page);
+        size = Math.clamp(size, 1, 100);
+
         org.springframework.data.domain.Pageable pageable = PageRequest.of(page,size);
 
         Page<Registration> paged = registrationRepository
@@ -94,6 +109,9 @@ public class RegistrationService {
 
     public Page<RegistrationResponseDTO> getAllUserRegistrations(UUID userId, int size, int page){
         User user = userRepository.findUserByUserId(userId);
+
+        page = Math.max(0, page);
+        size = Math.clamp(size, 1, 100);
 
         org.springframework.data.domain.Pageable pageable = PageRequest.of(page,size);
 
@@ -113,4 +131,5 @@ public class RegistrationService {
         dto.setRegistrationStatus(registration.getStatus());
         return dto;
     }
+
 }

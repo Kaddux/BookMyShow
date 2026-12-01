@@ -25,13 +25,17 @@ public class RegistrationController {
         return ResponseEntity.ok().body(registration);
     }
     @GetMapping
-    ResponseEntity<Page<RegistrationResponseDTO>> getAllUserRegistrations(@RequestParam UUID userId, int page, int size){
+    ResponseEntity<Page<RegistrationResponseDTO>> getAllUserRegistrations(@RequestParam UUID userId,
+                                                                          @RequestParam(defaultValue = "0") int page,
+                                                                          @RequestParam(defaultValue = "12") int size){
         Page<RegistrationResponseDTO> pages = registrationService.getAllUserRegistrations(userId,size,page);
 
         return ResponseEntity.ok().body(pages);
     }
     @GetMapping("/cancelled")
-    ResponseEntity<Page<RegistrationResponseDTO>> getAllCancelledRegistrations(@RequestParam UUID userId, int page, int size){
+    ResponseEntity<Page<RegistrationResponseDTO>> getAllCancelledRegistrations(@RequestParam UUID userId,
+                                                                               @RequestParam(defaultValue = "0") int page,
+                                                                               @RequestParam(defaultValue = "12") int size){
         Page<RegistrationResponseDTO> pages = registrationService.getAllCancelledRegistrations(userId,size,page);
 
         return ResponseEntity.ok().body(pages);
