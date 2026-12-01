@@ -34,7 +34,7 @@ public class RegistrationService {
 
     @Transactional
     public RegistrationResponseDTO registerForEvent(RegistrationDTO registrationDTO){
-        Event event = eventRepository.findEventById(registrationDTO.getEvent_id()); //with pessimistic lock
+        Event event = eventRepository.findEventByIdForUpdate(registrationDTO.getEvent_id()); //with pessimistic lock
         if(event == null){
             throw new EventNotFoundException("Event not found");
         }
@@ -45,7 +45,8 @@ public class RegistrationService {
         }
 
 
-        int remaining =  event.getCapacity() - registrationRepository.countRegistrationByEvent(event);
+        int remaining =  event.getCapacity() - registrationRepository.countRegistrationByEventAndStatus
+                (event,RegistrationStatus.CONFIRMED);
 
         if(remaining <= 0){
             throw new EventSeatsExhausted("No more seats left");
@@ -78,17 +79,23 @@ public class RegistrationService {
     //GET /api/registrations?userId={id}
 
    @Transactional
-    public void cancelRegistration(Long registrationId, UUID userId){
-        Registration registration = registrationRepository.findById(registrationId)
-                .orElseThrow(() -> new RegistrationNotFoundException("Registration not found"));
+    public void cancelRegistration(Long registrationId, UUID userId, Long eventId){
+        Registration registration = registrationRepository.findRegistrationByIdAndEventId(registrationId, eventId);
 
-        if(userId == null
+        if(registration == null || userId == null
                 || registration.getUser() == null
                 || !userId.equals(registration.getUser().getUserId())){
             throw new RegistrationNotFoundException("Registration not found");
         }
-
+        Event event = eventRepository.findEventByIdForUpdate(eventId);
+        if(event == null){
+            throw new EventNotFoundException("Event not found");
+        }
+        if(event.getRegistrations() != null){
+            event.getRegistrations().remove(registration);
+        }
         registration.setStatus(RegistrationStatus.CANCELLED);
+
     }
     public Page<RegistrationResponseDTO> getAllCancelledRegistrations(UUID userId, int size, int page){
         User user = userRepository.findUserByUserId(userId);

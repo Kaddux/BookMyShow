@@ -42,8 +42,8 @@ public class RegistrationController {
     }
 
     @DeleteMapping("/{id}")
-    ResponseEntity<Void> cancelRegistration(@PathVariable Long id, @RequestParam UUID userId){
-        registrationService.cancelRegistration(id, userId);
+    ResponseEntity<Void> cancelRegistration(@PathVariable Long id, @RequestParam UUID userId, @RequestParam Long eventId){
+        registrationService.cancelRegistration(id, userId,eventId);
 
         return ResponseEntity.noContent().build();
     }
