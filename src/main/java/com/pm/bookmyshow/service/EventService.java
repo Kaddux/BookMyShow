@@ -68,20 +68,16 @@ public class EventService {
 //    }
 
     public EventResponseDTO toEventResponseDTO(Event event){
+        int capacity = event.getCapacity() == null ? 0 : event.getCapacity();
+        int confirmed = (int) event.getRegistrations().stream()
+                .filter(r -> r.getStatus() == RegistrationStatus.CONFIRMED)
+                .count();
+
         return new EventResponseDTO(
-                event.getId(),
-                event.getTitle(),
-                event.getOrganizer(),
-                event.getEventDate(),
-                event.getDescription(),
-                event.getLocation(),
-                event.getCapacity(),
-                event.getRegistrations().size(),
-                (int) (event.getCapacity() - event.getRegistrations()
-                                        .stream()
-                                        .filter(r -> r.getStatus() == RegistrationStatus.CONFIRMED)
-                                        .count())
+                event.getId(), event.getTitle(), event.getOrganizer(), event.getEventDate(),
+                event.getDescription(), event.getLocation(), capacity,
+                confirmed,             // seatsBooked = seats sold right now
+                capacity - confirmed   // seatsLeft
         );
     }
-
-}
+    }
