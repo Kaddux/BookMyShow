@@ -52,10 +52,18 @@ public class RegistrationService {
             throw new EventSeatsExhausted("No more seats left");
         }
 
-        Registration reg = registrationRepository.findRegistrationByUserAndEvent(user,event);
-        if(reg != null && reg.getStatus() == RegistrationStatus.CANCELLED){
-            reg.setStatus(RegistrationStatus.CONFIRMED);
-            return toRegistrationResponseDTO(reg);
+        List<Registration> existing =
+                registrationRepository.findByUserAndEventOrderByRegisteredAtAsc(user, event);
+
+        Registration reactivate = existing.stream()
+                .filter(r -> r.getStatus() == RegistrationStatus.CANCELLED)
+                .findFirst()
+                .orElse(null);
+
+        if (reactivate != null) {
+            reactivate.setStatus(RegistrationStatus.CONFIRMED);
+            reactivate.setCancelledAt(null);
+            return toRegistrationResponseDTO(reactivate);
         }
 
         Registration registration = new Registration();
@@ -78,24 +86,18 @@ public class RegistrationService {
     }
     //GET /api/registrations?userId={id}
 
-   @Transactional
-    public void cancelRegistration(Long registrationId, UUID userId, Long eventId){
-        Registration registration = registrationRepository.findRegistrationByIdAndEventId(registrationId, eventId);
-
-        if(registration == null || userId == null
-                || registration.getUser() == null
-                || !userId.equals(registration.getUser().getUserId())){
+    @Transactional
+    public void cancelRegistration(Long id, UUID userId, Long eventId) {
+        Event event = eventRepository.findEventByIdForUpdate(eventId);   // lock event
+        Registration reg = registrationRepository.findRegistrationByIdAndEventId(id, eventId);
+        if (reg == null || userId == null || reg.getUser() == null
+                || !userId.equals(reg.getUser().getUserId())) {
             throw new RegistrationNotFoundException("Registration not found");
         }
-        Event event = eventRepository.findEventByIdForUpdate(eventId);
-        if(event == null){
-            throw new EventNotFoundException("Event not found");
+        if (reg.getStatus() == RegistrationStatus.CONFIRMED) {
+            reg.setStatus(RegistrationStatus.CANCELLED);
+            reg.setCancelledAt(LocalDateTime.now());
         }
-        if(event.getRegistrations() != null){
-            event.getRegistrations().remove(registration);
-        }
-        registration.setStatus(RegistrationStatus.CANCELLED);
-
     }
     public Page<RegistrationResponseDTO> getAllCancelledRegistrations(UUID userId, int size, int page){
         User user = userRepository.findUserByUserId(userId);

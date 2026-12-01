@@ -34,4 +34,7 @@ public class Registration {
 
     @Column(name = "registered_at")
     private LocalDateTime registeredAt;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
 }
