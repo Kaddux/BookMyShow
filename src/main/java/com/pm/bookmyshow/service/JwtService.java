@@ -66,7 +66,7 @@ public class JwtService {
                 .getBody();
     }
 
-    public String getUsernameFromToken(String token) {
+    public String getUUIDFromToken(String token) {
         return parse(token).getSubject();
     }
 

@@ -55,7 +55,6 @@ public class WebSecurityConfiguration {
                         authorizeRequests
                                 .requestMatchers("/", "/index.html", "/app.js", "/styles.css",
                                         "/favicon.ico", "/error").permitAll()
-                                // CHANGED: public auth and read-only event browsing.
                                 .requestMatchers("/auth/**").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/events/**").permitAll()
                                 .anyRequest().authenticated());
