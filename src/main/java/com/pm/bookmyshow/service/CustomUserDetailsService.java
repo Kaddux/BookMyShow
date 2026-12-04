@@ -18,20 +18,17 @@ public class CustomUserDetailsService implements UserDetailsService {
     private final UserRepository userRepository;
 
     @Override
-    public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
-        User user = findUser(identifier);
+    public UserDetails loadUserByUsername(String UUID_asString) throws UsernameNotFoundException {
+        User user = findUser(UUID_asString);
         if (user == null) {
-            throw new UsernameNotFoundException("No user: " + identifier);
+            throw new UsernameNotFoundException("No user: " + UUID_asString);
         }
         return new AppUserPrincipal(user);
     }
 
-    private User findUser(String identifier) {
-        UUID userId = parseUuid(identifier);
-        if (userId != null) {
-            return userRepository.findUserByUserId(userId);
-        }
-        return userRepository.findByEmail(identifier);
+    private User findUser(String UUID_asString) {
+        UUID userId = parseUuid(UUID_asString);
+        return userRepository.findUserByUserId(userId);
     }
 
     private static UUID parseUuid(String value) {

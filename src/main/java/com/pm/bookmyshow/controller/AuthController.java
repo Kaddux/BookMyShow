@@ -26,7 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 
 @RestController
-// CHANGED: API is served under /auth (no /api prefix).
 @RequestMapping("/auth")
 @RequiredArgsConstructor
 public class AuthController {
@@ -66,7 +65,6 @@ public class AuthController {
         try {
             saved = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException ex) {
-            // The unique index lost a race with a concurrent signup.
             throw new UserAlreadyExistsException("Email already registered");
         }
 
