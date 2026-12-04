@@ -1,7 +1,7 @@
 package com.pm.bookmyshow.security;
 
 import com.pm.bookmyshow.service.CustomUserDetailsService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.pm.bookmyshow.service.JwtService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -16,46 +16,51 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 @Configuration
 public class WebSecurityConfiguration {
-    @Autowired
-    CustomUserDetailsService userDetailsService;
-    @Autowired
-    private AuthEntryPoint unauthorizedHandler;
-    @Bean
-    public AuthTokenFilter authenticationJwtTokenFilter() {
-        return new AuthTokenFilter();
+
+    private final AuthEntryPoint unauthorizedHandler;
+
+    public WebSecurityConfiguration(AuthEntryPoint unauthorizedHandler) {
+        this.unauthorizedHandler = unauthorizedHandler;
     }
+
+
+
     @Bean
     public AuthenticationManager authenticationManager(
-            AuthenticationConfiguration authenticationConfiguration
-    ) throws Exception {
+            AuthenticationConfiguration authenticationConfiguration) throws Exception {
         return authenticationConfiguration.getAuthenticationManager();
     }
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
+
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   JwtService jwtService,
+                                                   CustomUserDetailsService userDetailsService)
+            throws Exception {
+        AuthTokenFilter authenticationJwtTokenFilter =
+                new AuthTokenFilter(jwtService, userDetailsService);
+
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.disable())
                 .exceptionHandling(exceptionHandling ->
-                        exceptionHandling.authenticationEntryPoint(unauthorizedHandler)
-                )
+                        exceptionHandling.authenticationEntryPoint(unauthorizedHandler))
                 .sessionManagement(sessionManagement ->
-                        sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                )
+                        sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorizeRequests ->
                         authorizeRequests
                                 .requestMatchers("/", "/index.html", "/app.js", "/styles.css",
                                         "/favicon.ico", "/error").permitAll()
-                                .requestMatchers("/api/auth/**").permitAll()
-                                .requestMatchers(HttpMethod.GET, "/api/events/**").permitAll()
-                                .requestMatchers("/api/auth/**", "/api/test/all").permitAll()
-                                .anyRequest().authenticated()
-                );
+                                // CHANGED: public auth and read-only event browsing.
+                                .requestMatchers("/auth/**").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/events/**").permitAll()
+                                .anyRequest().authenticated());
 
-        http.addFilterBefore(authenticationJwtTokenFilter(), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(authenticationJwtTokenFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
-}
+    }
 }

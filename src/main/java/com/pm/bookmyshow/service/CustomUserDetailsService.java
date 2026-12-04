@@ -9,6 +9,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.util.UUID;
+
 @Service
 @RequiredArgsConstructor
 public class CustomUserDetailsService implements UserDetailsService {
@@ -16,11 +18,30 @@ public class CustomUserDetailsService implements UserDetailsService {
     private final UserRepository userRepository;
 
     @Override
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(email);
+    public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
+        User user = findUser(identifier);
         if (user == null) {
-            throw new UsernameNotFoundException("No user with email: " + email);
+            throw new UsernameNotFoundException("No user: " + identifier);
         }
         return new AppUserPrincipal(user);
+    }
+
+    private User findUser(String identifier) {
+        UUID userId = parseUuid(identifier);
+        if (userId != null) {
+            return userRepository.findUserByUserId(userId);
+        }
+        return userRepository.findByEmail(identifier);
+    }
+
+    private static UUID parseUuid(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 }
