@@ -23,8 +23,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.UUID;
+
 @RestController
-@RequestMapping("/api/auth")
+// CHANGED: API is served under /auth (no /api prefix).
+@RequestMapping("/auth")
 @RequiredArgsConstructor
 public class AuthController {
 
@@ -72,11 +75,10 @@ public class AuthController {
     }
 
     private AuthResponseDTO authResponse(AppUserPrincipal principal) {
-        String token = jwtService.generateToken(principal.getUsername());
+        String token = jwtService.generateToken(principal.getUserId().toString());
         UserResponseDTO user = new UserResponseDTO(
                 principal.getEmail(),
-                principal.getName(),
-                principal.getUserId()
+                principal.getName()
         );
         return new AuthResponseDTO(token, jwtService.getExpirationSeconds(), user);
     }

@@ -14,5 +14,4 @@ public class EventRequestDTO {
     LocalDateTime eventDate;
     String location;
     Integer capacity;
-    User organizer;
 }

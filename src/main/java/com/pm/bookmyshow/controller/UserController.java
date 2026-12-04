@@ -1,41 +1,31 @@
 package com.pm.bookmyshow.controller;
 
-
-import com.pm.bookmyshow.DTO.LoginRequestDTO;
-import com.pm.bookmyshow.DTO.UserRequestDTO;
 import com.pm.bookmyshow.DTO.UserResponseDTO;
+import com.pm.bookmyshow.security.AppUserPrincipal;
 import com.pm.bookmyshow.service.UserService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/users")
+@RequestMapping("/users")
 @RequiredArgsConstructor
 public class UserController {
+
     private final UserService userService;
 
-
-    @PostMapping
-    ResponseEntity<UserResponseDTO> createNewUser(@RequestBody UserRequestDTO userRequestDTO){
-        UserResponseDTO user = userService.createUser(userRequestDTO);
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(user);
+    @GetMapping("/me")
+    ResponseEntity<UserResponseDTO> getCurrentUser(@AuthenticationPrincipal AppUserPrincipal me) {
+        return ResponseEntity.ok(userService.getUser(me.getUserId()));
     }
 
-    @PostMapping("/login")
-    ResponseEntity<UserResponseDTO> login(@RequestBody LoginRequestDTO loginRequestDTO){
-        UserResponseDTO user = userService.login(loginRequestDTO);
-
-        return ResponseEntity.ok().body(user);
-    }
-
-    @DeleteMapping
-    ResponseEntity<Void> deleteUser(@RequestBody String email){
-        String standardEmail = email == null ? "" : email.trim().replaceAll("^\"|\"$", "");
-        userService.deleteUser(standardEmail);
-
+    @DeleteMapping("/me")
+    ResponseEntity<Void> deleteCurrentUser(@AuthenticationPrincipal AppUserPrincipal me) {
+        userService.deleteUser(me.getEmail());
         return ResponseEntity.noContent().build();
     }
 }

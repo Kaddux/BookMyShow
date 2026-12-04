@@ -12,17 +12,20 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
 public interface RegistrationRepository extends JpaRepository<Registration,Long> {
 
 
-    Page<Registration> getRegistrationByUser(User user, Pageable pageable);
+    Page<Registration> getRegistrationByUserUserId(UUID userUserId, Pageable pageable);
 
-    Page<Registration> getRegistrationByUserAndStatus(User user, RegistrationStatus status, Pageable pageable);
+
+    Page<Registration> getRegistrationByUserUserIdAndStatus(UUID userUserId, RegistrationStatus status, Pageable pageable);
     void deleteByUser(User user);
 
-    Registration findRegistrationByUserAndEvent(User user, Event event);
+
+    void deleteByEvent(Event event);
 
     Integer countRegistrationByEventAndStatus(Event event, RegistrationStatus status);
 

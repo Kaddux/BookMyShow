@@ -1,11 +1,6 @@
 package com.pm.bookmyshow.service;
-//Search for User
-//Create a user
 
-import com.pm.bookmyshow.DTO.LoginRequestDTO;
-import com.pm.bookmyshow.DTO.UserRequestDTO;
 import com.pm.bookmyshow.DTO.UserResponseDTO;
-import com.pm.bookmyshow.Exceptions.UserAlreadyExistsException;
 import com.pm.bookmyshow.Exceptions.UserNotFoundException;
 import com.pm.bookmyshow.model.Event;
 import com.pm.bookmyshow.model.User;
@@ -16,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -24,37 +21,20 @@ public class UserService {
     private final EventRepository eventRepository;
 
 
-    @Transactional
-    public UserResponseDTO createUser(UserRequestDTO userRequestDTO){
-        if(userRepository.existsByEmail(userRequestDTO.getEmail())){
-            throw new UserAlreadyExistsException("User already exists");
+    @Transactional(readOnly = true)
+    public UserResponseDTO getUser(UUID userId) {
+        User user = userRepository.findUserByUserId(userId);
+        if (user == null) {
+            throw new UserNotFoundException("User not found");
         }
-        User user = new User(
-                null,
-                userRequestDTO.getEmail(),
-                userRequestDTO.getPassword(),
-                userRequestDTO.getName()
-        );
-        User saved = userRepository.save(user);
-        return toUserResponseDTO(saved);
-    }
-
-
-    public UserResponseDTO login(LoginRequestDTO loginRequestDTO){
-        User user = userRepository.findByEmail(loginRequestDTO.getEmail());
-
-        if(user == null || !user.getPassword().equals(loginRequestDTO.getPassword())){
-            throw new UserNotFoundException("Invalid email or password");
-        }
-
         return toUserResponseDTO(user);
     }
 
     @Transactional
-    public void deleteUser(String email){
+    public void deleteUser(String email) {
         User user = userRepository.findByEmail(email);
 
-        if(user == null){
+        if (user == null) {
             throw new UserNotFoundException("User not found");
         }
 
@@ -67,11 +47,10 @@ public class UserService {
         userRepository.delete(user);
     }
 
-    private UserResponseDTO toUserResponseDTO(User user){
+    private UserResponseDTO toUserResponseDTO(User user) {
         return new UserResponseDTO(
                 user.getEmail(),
-                user.getName(),
-                user.getUserId()
+                user.getName()
         );
     }
 }
