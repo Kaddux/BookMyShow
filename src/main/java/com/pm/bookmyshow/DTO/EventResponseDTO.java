@@ -16,15 +16,15 @@ public class EventResponseDTO {
     String title;
     String location;
     Integer capacity;
-    UUID organizerId;
+    User  organizer;
     Integer seatsLeft;
     Integer seatsBooked;
 
-    public EventResponseDTO(Long id, String title, UUID organizerId, LocalDateTime eventDate,
+    public EventResponseDTO(Long id, String title, User organizer, LocalDateTime eventDate,
                             String description, String location, Integer capacity, Integer seatsBooked, Integer seatsLeft) {
         this.id = id;
         this.title = title;
-        this.organizerId = organizerId;
+        this.organizer = organizer;
         this.date = eventDate;
         this.description = description;
         this.location = location;
