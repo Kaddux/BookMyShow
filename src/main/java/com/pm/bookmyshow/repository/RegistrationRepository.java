@@ -20,6 +20,7 @@ public interface RegistrationRepository extends JpaRepository<Registration,Long>
 
     Page<Registration> getRegistrationByUserUserId(UUID userUserId, Pageable pageable);
 
+    Registration findRegistrationById(Long id);
 
     Page<Registration> getRegistrationByUserUserIdAndStatus(UUID userUserId, RegistrationStatus status, Pageable pageable);
     void deleteByUser(User user);

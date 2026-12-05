@@ -13,6 +13,8 @@ import com.pm.bookmyshow.repository.RegistrationRepository;
 import com.pm.bookmyshow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -30,8 +32,11 @@ public class RegistrationService {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
 
+    //@Caching(evict = {
+    //            @CacheEvict(cacheNames = "events", allEntries = true),
+    //            @CacheEvict(cacheNames = "registrations", key = "#id")
+    //    })
     @Transactional
-    @CacheEvict(value = "events", allEntries = true)
     public RegistrationResponseDTO registerForEvent(RegistrationDTO registrationDTO, UUID userId) {
         Event event = eventRepository.findEventByIdForUpdate(registrationDTO.getEvent_id());
         if (event == null) {
@@ -81,9 +86,21 @@ public class RegistrationService {
         return toRegistrationResponseDTO(registration);
     }
 
+    @Cacheable(value = "registrations",key ="#id")
+    public RegistrationResponseDTO getRegistrationById(Long id){
+        Registration registration = registrationRepository.findRegistrationById(id);
+        if(registration == null){
+            throw new RegistrationNotFoundException("Registration not Found");
+        }
+        return toRegistrationResponseDTO(registration);
+    }
+
 
     @Transactional
-    @CacheEvict(value = "events", allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "events", allEntries = true),
+            @CacheEvict(cacheNames = "registrations", key = "#id")
+    })
     public void cancelRegistration(Long id, UUID userId) {
         Registration probe = registrationRepository.findById(id).orElse(null);
         if (probe == null || probe.getEvent() == null) {

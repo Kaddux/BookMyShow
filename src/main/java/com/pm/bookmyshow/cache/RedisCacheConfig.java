@@ -1,5 +1,5 @@
 
-package com.pm.bookmyshow.config;
+package com.pm.bookmyshow.cache;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
