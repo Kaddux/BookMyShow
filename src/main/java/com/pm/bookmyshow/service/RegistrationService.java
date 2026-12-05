@@ -12,6 +12,7 @@ import com.pm.bookmyshow.repository.EventRepository;
 import com.pm.bookmyshow.repository.RegistrationRepository;
 import com.pm.bookmyshow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ public class RegistrationService {
     private final UserRepository userRepository;
 
     @Transactional
+    @CacheEvict(value = "events", allEntries = true)
     public RegistrationResponseDTO registerForEvent(RegistrationDTO registrationDTO, UUID userId) {
         Event event = eventRepository.findEventByIdForUpdate(registrationDTO.getEvent_id());
         if (event == null) {
@@ -81,6 +83,7 @@ public class RegistrationService {
 
 
     @Transactional
+    @CacheEvict(value = "events", allEntries = true)
     public void cancelRegistration(Long id, UUID userId) {
         // Resolve the event first so we can take the same lock booking uses.
         Registration probe = registrationRepository.findById(id).orElse(null);

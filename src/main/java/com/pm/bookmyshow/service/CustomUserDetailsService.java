@@ -26,9 +26,12 @@ public class CustomUserDetailsService implements UserDetailsService {
         return new AppUserPrincipal(user);
     }
 
-    private User findUser(String UUID_asString) {
-        UUID userId = parseUuid(UUID_asString);
-        return userRepository.findUserByUserId(userId);
+    // Tokens carry a UUID subject; interactive login still submits an email.
+    private User findUser(String usernameOrId) {
+        UUID userId = parseUuid(usernameOrId);
+        return userId != null
+                ? userRepository.findUserByUserId(userId)
+                : userRepository.findByEmail(usernameOrId);
     }
 
     private static UUID parseUuid(String value) {

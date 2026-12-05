@@ -12,4 +12,10 @@ import java.util.UUID;
 public class UserResponseDTO {
     String email;
     String name;
+    UUID userId;
+
+    public UserResponseDTO(String email, String name) {
+        this.email = email;
+        this.name = name;
+    }
 }
