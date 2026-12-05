@@ -76,7 +76,8 @@ public class AuthController {
         String token = jwtService.generateToken(principal.getUserId().toString());
         UserResponseDTO user = new UserResponseDTO(
                 principal.getEmail(),
-                principal.getName()
+                principal.getName(),
+                principal.getUserId()
         );
         return new AuthResponseDTO(token, jwtService.getExpirationSeconds(), user);
     }

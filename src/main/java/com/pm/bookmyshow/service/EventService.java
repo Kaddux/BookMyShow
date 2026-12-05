@@ -13,6 +13,8 @@ import com.pm.bookmyshow.repository.EventRepository;
 import com.pm.bookmyshow.repository.RegistrationRepository;
 import com.pm.bookmyshow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -66,7 +68,7 @@ public class EventService {
         }
         return paged.map(this::toEventResponseDTO);
     }
-
+    @Cacheable(value = "events", key = "#eventId")
     public EventResponseDTO getSpecificEvent(Long eventId) {
         Event event = eventRepository.findEventById(eventId);
 
@@ -78,6 +80,7 @@ public class EventService {
     }
 
     @Transactional
+    @CacheEvict(value = "events", key = "#eventId")
     public EventResponseDTO updateEvent(Long eventId, EventRequestDTO request, UUID callerId) {
         Event event = requireOwnedEvent(eventId, callerId);
 
@@ -106,8 +109,8 @@ public class EventService {
         return toEventResponseDTO(event);
     }
 
-    // NEW: DELETE /events/{id} — the caller must be the organizer.
     @Transactional
+    @CacheEvict(value = "events", key = "#eventId")
     public void deleteEvent(Long eventId, UUID callerId) {
         Event event = requireOwnedEvent(eventId, callerId);
         registrationRepository.deleteByEvent(event);
@@ -140,7 +143,7 @@ public class EventService {
         int confirmed = confirmedCount(event);
 
         return new EventResponseDTO(
-                event.getId(), event.getTitle(), event.getOrganizer(), event.getEventDate(),
+                event.getId(), event.getTitle(), event.getOrganizer().getUserId(), event.getEventDate(),
                 event.getDescription(), event.getLocation(), capacity,
                 confirmed,             // seatsBooked = seats sold right now
                 capacity - confirmed   // seatsLeft

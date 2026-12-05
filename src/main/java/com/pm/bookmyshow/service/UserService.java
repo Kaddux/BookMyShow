@@ -27,8 +27,9 @@ public class UserService {
         if (user == null) {
             throw new UserNotFoundException("User not found");
         }
-        return toUserResponseDTO(user);
+        return touserResponseDTO(user);
     }
+
 
     @Transactional
     public void deleteUser(String email) {
@@ -47,10 +48,12 @@ public class UserService {
         userRepository.delete(user);
     }
 
-    private UserResponseDTO toUserResponseDTO(User user) {
+    private UserResponseDTO touserResponseDTO(User user){
         return new UserResponseDTO(
                 user.getEmail(),
-                user.getName()
+                user.getName(),
+                user.getUserId()
         );
     }
+
 }
