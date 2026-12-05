@@ -26,6 +26,16 @@ public class RegistrationController {
         return ResponseEntity.ok(registrationService.registerForEvent(dto, me.getUserId()));
     }
 
+    @GetMapping("/{id}")
+    ResponseEntity<RegistrationResponseDTO> getSpecificRegistration(
+            @AuthenticationPrincipal AppUserPrincipal me,
+            @PathVariable Long id
+    ){
+        RegistrationResponseDTO dto = registrationService.getRegistrationById(id);
+
+        return ResponseEntity.ok().body(dto);
+    }
+
     @GetMapping
     ResponseEntity<Page<RegistrationResponseDTO>> getRegistrations(
             @AuthenticationPrincipal AppUserPrincipal me,
