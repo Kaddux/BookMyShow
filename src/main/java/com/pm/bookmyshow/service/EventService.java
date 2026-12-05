@@ -143,7 +143,7 @@ public class EventService {
         int confirmed = confirmedCount(event);
 
         return new EventResponseDTO(
-                event.getId(), event.getTitle(), event.getOrganizer().getUserId(), event.getEventDate(),
+                event.getId(), event.getTitle(), event.getOrganizer(), event.getEventDate(),
                 event.getDescription(), event.getLocation(), capacity,
                 confirmed,             // seatsBooked = seats sold right now
                 capacity - confirmed   // seatsLeft

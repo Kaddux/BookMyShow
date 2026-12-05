@@ -85,7 +85,6 @@ public class RegistrationService {
     @Transactional
     @CacheEvict(value = "events", allEntries = true)
     public void cancelRegistration(Long id, UUID userId) {
-        // Resolve the event first so we can take the same lock booking uses.
         Registration probe = registrationRepository.findById(id).orElse(null);
         if (probe == null || probe.getEvent() == null) {
             throw new RegistrationNotFoundException("Registration not found");
