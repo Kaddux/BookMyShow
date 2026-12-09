@@ -9,6 +9,7 @@ import com.pm.bookmyshow.model.User;
 import com.pm.bookmyshow.repository.UserRepository;
 import com.pm.bookmyshow.security.AppUserPrincipal;
 import com.pm.bookmyshow.service.JwtService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -36,7 +37,7 @@ public class AuthController {
     private final JwtService jwtService;
 
     @PostMapping("/login")
-    public AuthResponseDTO login(@RequestBody LoginRequestDTO request) {
+    public AuthResponseDTO login(@Valid @RequestBody LoginRequestDTO request) {
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
                         request.getEmail(),
@@ -48,7 +49,7 @@ public class AuthController {
     }
 
     @PostMapping("/signup")
-    public ResponseEntity<AuthResponseDTO> signup(@RequestBody UserRequestDTO request) {
+    public ResponseEntity<AuthResponseDTO> signup(@Valid @RequestBody UserRequestDTO request) {
         String email = requireText(request.getEmail(), "Email");
         String name = requireText(request.getName(), "Name");
         String password = request.getPassword();

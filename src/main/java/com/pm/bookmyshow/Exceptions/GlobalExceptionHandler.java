@@ -5,8 +5,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.stream.Collectors;
 
 @RestControllerAdvice
 @RequiredArgsConstructor
@@ -76,6 +79,20 @@ public class GlobalExceptionHandler {
         ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
                 HttpStatus.CONFLICT,
                 "No more seats left to book"
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(fieldError -> fieldError.getField() + ": " + fieldError.getDefaultMessage())
+                .collect(Collectors.joining(", "));
+
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.BAD_REQUEST,
+                message.isBlank() ? "Request validation failed" : message
         );
 
         return ResponseEntity.status(template.getStatusCode()).body(template);

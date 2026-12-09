@@ -4,6 +4,7 @@ import com.pm.bookmyshow.DTO.EventRequestDTO;
 import com.pm.bookmyshow.DTO.EventResponseDTO;
 import com.pm.bookmyshow.security.AppUserPrincipal;
 import com.pm.bookmyshow.service.EventService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +24,7 @@ public class EventController {
     @PostMapping
     ResponseEntity<EventResponseDTO> createEvent(
             @AuthenticationPrincipal AppUserPrincipal me,
-            @RequestBody EventRequestDTO dto) {
+            @Valid @RequestBody EventRequestDTO dto) {
         return ResponseEntity.ok(eventService.createEvent(dto, me.getUserId()));
     }
 
