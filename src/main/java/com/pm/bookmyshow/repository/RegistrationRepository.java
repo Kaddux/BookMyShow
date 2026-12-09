@@ -9,9 +9,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -33,5 +35,16 @@ public interface RegistrationRepository extends JpaRepository<Registration,Long>
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Registration findRegistrationByIdAndEventId(Long id, Long eventId);
 
-    List<Registration> findByUserAndEventOrderByRegisteredAtAsc(User user, Event event);
+
+//    @Query("""
+// SELECT r FROM Registration r
+//           WHERE r.user = :user
+//           AND r.event = :event
+//           ORDER BY r.registeredAt ASC
+//""")
+//    Registration findRegistrationLatest(User user, Event event);
+
+    Optional<Registration> findFirstByUserAndEventAndStatusOrderByRegisteredAtAsc(
+            User user, Event event, RegistrationStatus status);
+
 }

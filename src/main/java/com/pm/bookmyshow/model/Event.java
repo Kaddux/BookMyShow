@@ -42,3 +42,4 @@ public class Event {
     @OneToMany(mappedBy = "event")
     private List<Registration> registrations;
 }
+

@@ -1,5 +1,7 @@
 package com.pm.bookmyshow.repository;
 
+import com.pm.bookmyshow.DTO.EventResponseDTO;
+import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.model.Event;
 import com.pm.bookmyshow.model.User;
 import jakarta.persistence.LockModeType;
@@ -28,4 +30,13 @@ public interface EventRepository extends JpaRepository<Event,Long> {
     List<Event> findByOrganizer(User organizer);
 
     void deleteEventByIdIs(Long id);
+
+    @Query("""
+    SELECT e
+    FROM Event e
+    LEFT JOIN e.registrations r ON r.status = :status
+    GROUP BY e
+    ORDER BY COUNT(r) DESC, e.id ASC
+""")
+    List<Event> findTrendingEvents(RegistrationStatus status, Pageable pageable);
 }

@@ -9,4 +9,5 @@ import java.util.UUID;
 @Setter
 public class RegistrationDTO {
      Long event_id;
+     int totalRegistrations;
 }

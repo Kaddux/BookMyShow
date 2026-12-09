@@ -13,15 +13,14 @@ import com.pm.bookmyshow.repository.EventRepository;
 import com.pm.bookmyshow.repository.RegistrationRepository;
 import com.pm.bookmyshow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +32,8 @@ public class EventService {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final RegistrationRepository registrationRepository;
+    private final CacheManager cacheManager;
+
 
     @Transactional
     public EventResponseDTO createEvent(EventRequestDTO event, UUID organizerId) {
@@ -55,6 +56,7 @@ public class EventService {
         ev.setRegistrations(registrations);
 
         eventRepository.save(ev);
+        evictTrending();
         return toEventResponseDTO(ev);
     }
 
@@ -75,60 +77,53 @@ public class EventService {
         if (event == null) {
             throw new EventNotFoundException("Event not Found");
         }
-
         return toEventResponseDTO(event);
     }
 
-    @Transactional
-    @CacheEvict(value = "events", key = "#eventId")
-    public EventResponseDTO updateEvent(Long eventId, EventRequestDTO request, UUID callerId) {
-        Event event = requireOwnedEvent(eventId, callerId);
-
-        if (request.getCapacity() != null && request.getCapacity() < confirmedCount(event)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "capacity cannot be less than booked seats");
-        }
-
-        if (request.getTitle() != null) {
-            event.setTitle(request.getTitle());
-        }
-        if (request.getDescription() != null) {
-            event.setDescription(request.getDescription());
-        }
-        if (request.getEventDate() != null) {
-            event.setEventDate(request.getEventDate());
-        }
-        if (request.getLocation() != null) {
-            event.setLocation(request.getLocation());
-        }
-        if (request.getCapacity() != null) {
-            event.setCapacity(request.getCapacity());
-        }
-
-        eventRepository.save(event);
-        return toEventResponseDTO(event);
-    }
 
     @Transactional
-    @CacheEvict(value = "events", key = "#eventId")
-    public void deleteEvent(Long eventId, UUID callerId) {
-        Event event = requireOwnedEvent(eventId, callerId);
-        registrationRepository.deleteByEvent(event);
-        eventRepository.delete(event);
-    }
-
-    private Event requireOwnedEvent(Long eventId, UUID callerId) {
+    public void deleteEvent(Long eventId, UUID userId) {
         Event event = eventRepository.findEventById(eventId);
         if (event == null) {
             throw new EventNotFoundException("Event not Found");
         }
-        if (callerId == null || event.getOrganizer() == null
-                || !callerId.equals(event.getOrganizer().getUserId())) {
+        if (userId == null || event.getOrganizer() == null
+                || !userId.equals(event.getOrganizer().getUserId())) {
             throw new EventNotFoundException("Event not Found");
         }
-        return event;
+        registrationRepository.deleteByEvent(event);
+        eventRepository.delete(event);
+        evictEvent(eventId);
+        evictTrending();
     }
 
+    @Cacheable(value = "trendingEvents")
+    @Transactional(readOnly = true)
+    public List<EventResponseDTO> trendingEvents(int size, int page){
+        Pageable pageable = PageRequest.of(page,size);
+
+        return eventRepository.findTrendingEvents(RegistrationStatus.CONFIRMED,pageable).stream()
+                .map(this::toEventResponseDTO).toList();
+
+    }
+    private void evictEvent(Long eventId) {
+        if (cacheManager == null) {
+            return;
+        }
+        Cache events = cacheManager.getCache("events");
+        if (events != null) {
+            events.evict(eventId);
+        }
+    }
+    private void evictTrending() {
+        if (cacheManager == null) {
+            return;
+        }
+        Cache trending = cacheManager.getCache("trendingEvents");
+        if (trending != null) {
+            trending.clear();
+        }
+    }
     private int confirmedCount(Event event) {
         if (event.getRegistrations() == null) {
             return 0;
@@ -141,12 +136,13 @@ public class EventService {
     public EventResponseDTO toEventResponseDTO(Event event) {
         int capacity = event.getCapacity() == null ? 0 : event.getCapacity();
         int confirmed = confirmedCount(event);
+        int seatsLeft = Math.max(0, capacity - confirmed);
 
         return new EventResponseDTO(
-                event.getId(), event.getTitle(), event.getOrganizer(), event.getEventDate(),
+                event.getId(), event.getTitle(), event.getEventDate(),
                 event.getDescription(), event.getLocation(), capacity,
-                confirmed,             // seatsBooked = seats sold right now
-                capacity - confirmed   // seatsLeft
+                confirmed,
+                seatsLeft
         );
     }
 }

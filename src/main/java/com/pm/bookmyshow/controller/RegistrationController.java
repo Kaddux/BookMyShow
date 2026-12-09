@@ -28,7 +28,6 @@ public class RegistrationController {
 
     @GetMapping("/{id}")
     ResponseEntity<RegistrationResponseDTO> getSpecificRegistration(
-            @AuthenticationPrincipal AppUserPrincipal me,
             @PathVariable Long id
     ){
         RegistrationResponseDTO dto = registrationService.getRegistrationById(id);
