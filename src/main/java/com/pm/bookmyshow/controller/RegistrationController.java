@@ -5,6 +5,7 @@ import com.pm.bookmyshow.DTO.RegistrationResponseDTO;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.security.AppUserPrincipal;
 import com.pm.bookmyshow.service.RegistrationService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -22,13 +23,12 @@ public class RegistrationController {
     @PostMapping
     ResponseEntity<RegistrationResponseDTO> registerUserForEvent(
             @AuthenticationPrincipal AppUserPrincipal me,
-            @RequestBody RegistrationDTO dto) {
+            @Valid @RequestBody RegistrationDTO dto) {
         return ResponseEntity.ok(registrationService.registerForEvent(dto, me.getUserId()));
     }
 
     @GetMapping("/{id}")
     ResponseEntity<RegistrationResponseDTO> getSpecificRegistration(
-            @AuthenticationPrincipal AppUserPrincipal me,
             @PathVariable Long id
     ){
         RegistrationResponseDTO dto = registrationService.getRegistrationById(id);

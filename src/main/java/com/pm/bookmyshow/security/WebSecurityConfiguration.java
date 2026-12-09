@@ -57,6 +57,7 @@ public class WebSecurityConfiguration {
                                         "/favicon.ico", "/error").permitAll()
                                 .requestMatchers("/auth/**").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/events/**").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/cache/**").permitAll()
                                 .anyRequest().authenticated());
 
         http.addFilterBefore(authenticationJwtTokenFilter, UsernamePasswordAuthenticationFilter.class);

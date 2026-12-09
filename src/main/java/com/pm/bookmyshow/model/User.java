@@ -28,7 +28,6 @@ public class User
     @Email
     private String email;
 
-    // Accepted on input, never serialized — keeps organizer/user payloads free of passwords.
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "password")
     private String password;

@@ -12,9 +12,9 @@ import com.pm.bookmyshow.repository.EventRepository;
 import com.pm.bookmyshow.repository.RegistrationRepository;
 import com.pm.bookmyshow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -31,14 +31,12 @@ public class RegistrationService {
     private final RegistrationRepository registrationRepository;
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
-
-    //@Caching(evict = {
-    //            @CacheEvict(cacheNames = "events", allEntries = true),
-    //            @CacheEvict(cacheNames = "registrations", key = "#id")
-    //    })
+    private final CacheManager cacheManager;
+    
     @Transactional
     public RegistrationResponseDTO registerForEvent(RegistrationDTO registrationDTO, UUID userId) {
-        Event event = eventRepository.findEventByIdForUpdate(registrationDTO.getEvent_id());
+        Long eventId = registrationDTO.getEvent_id();
+        Event event = eventRepository.findEventByIdForUpdate(eventId);
         if (event == null) {
             throw new EventNotFoundException("Event not found");
         }
@@ -54,17 +52,17 @@ public class RegistrationService {
             throw new EventSeatsExhausted("No more seats left");
         }
 
-        List<Registration> existing =
-                registrationRepository.findByUserAndEventOrderByRegisteredAtAsc(user, event);
-
-        Registration reactivate = existing.stream()
-                .filter(r -> r.getStatus() == RegistrationStatus.CANCELLED)
-                .findFirst()
+        Registration reactivate = registrationRepository
+                .findFirstByUserAndEventAndStatusOrderByRegisteredAtAsc(
+                        user, event, RegistrationStatus.CANCELLED)
                 .orElse(null);
+
 
         if (reactivate != null) {
             reactivate.setStatus(RegistrationStatus.CONFIRMED);
             reactivate.setCancelledAt(null);
+            evictEvent(eventId);
+            evictRegistration(reactivate.getId());
             return toRegistrationResponseDTO(reactivate);
         }
 
@@ -83,6 +81,7 @@ public class RegistrationService {
         event.setRegistrations(registrations);
         eventRepository.save(event);
 
+        evictEvent(eventId);
         return toRegistrationResponseDTO(registration);
     }
 
@@ -95,21 +94,16 @@ public class RegistrationService {
         return toRegistrationResponseDTO(registration);
     }
 
-
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(cacheNames = "events", allEntries = true),
-            @CacheEvict(cacheNames = "registrations", key = "#id")
-    })
-    public void cancelRegistration(Long id, UUID userId) {
-        Registration probe = registrationRepository.findById(id).orElse(null);
-        if (probe == null || probe.getEvent() == null) {
+    public void cancelRegistration(Long registrationId, UUID userId) {
+        Registration registration = registrationRepository.findById(registrationId).orElse(null);
+        if (registration == null || registration.getEvent() == null) {
             throw new RegistrationNotFoundException("Registration not found");
         }
-        Long eventId = probe.getEvent().getId();
-        eventRepository.findEventByIdForUpdate(eventId);   // lock event
+        Long eventId = registration.getEvent().getId();
+        eventRepository.findEventByIdForUpdate(eventId);
 
-        Registration reg = registrationRepository.findRegistrationByIdAndEventId(id, eventId);
+        Registration reg = registrationRepository.findRegistrationByIdAndEventId(registrationId, eventId);
         if (reg == null || userId == null || reg.getUser() == null
                 || !userId.equals(reg.getUser().getUserId())) {
             throw new RegistrationNotFoundException("Registration not found");
@@ -117,7 +111,10 @@ public class RegistrationService {
         if (reg.getStatus() == RegistrationStatus.CONFIRMED) {
             reg.setStatus(RegistrationStatus.CANCELLED);
             reg.setCancelledAt(LocalDateTime.now());
+            registrationRepository.save(reg);
         }
+
+        evictEventAndRegistration(eventId, registrationId);
     }
 
     public Page<RegistrationResponseDTO> getRegistrations(
@@ -136,6 +133,40 @@ public class RegistrationService {
             throw new PageNotFoundException("Page Not Found");
         }
         return paged.map(this::toRegistrationResponseDTO);
+    }
+
+    private void evictEventAndRegistration(Long eventId, Long registrationId) {
+        evictEvent(eventId);
+        evictRegistration(registrationId);
+    }
+
+    private void evictEvent(Long eventId) {
+        if (cacheManager == null) {
+            return;
+        }
+        Cache events = cacheManager.getCache("events");
+        if (events != null) {
+            events.evict(eventId);
+        }
+    }
+//    private void evictTrendingEventsCache(){
+//        if (caffeineCacheManager == null) {
+//            return;
+//        }
+//        Cache trending = caffeineCacheManager.getCache("trendingEvents");
+//        if(trending != null){
+//            trending.clear();
+//        }
+//    }
+
+    private void evictRegistration(Long registrationId) {
+        if (cacheManager == null) {
+            return;
+        }
+        Cache registrations = cacheManager.getCache("registrations");
+        if (registrations != null) {
+            registrations.evict(registrationId);
+        }
     }
 
     private RegistrationResponseDTO toRegistrationResponseDTO(Registration registration) {

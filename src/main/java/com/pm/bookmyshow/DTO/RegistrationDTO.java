@@ -1,12 +1,16 @@
 package com.pm.bookmyshow.DTO;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.util.UUID;
 
 @Getter
 @Setter
 public class RegistrationDTO {
-     Long event_id;
+    @NotNull
+    @Positive
+    private Long event_id;
+
+    private int totalRegistrations;
 }

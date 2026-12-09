@@ -37,4 +37,5 @@ public class Registration {
 
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
+
 }
