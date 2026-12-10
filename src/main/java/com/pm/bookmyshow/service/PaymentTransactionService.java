@@ -4,6 +4,7 @@ import com.pm.bookmyshow.DTO.PaymentGatewayResponse;
 import com.pm.bookmyshow.Enum.PaymentStatus;
 import com.pm.bookmyshow.Enum.PaymentType;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
+import com.pm.bookmyshow.Exceptions.RegistrationExpiredException;
 import com.pm.bookmyshow.model.Payment;
 import com.pm.bookmyshow.model.Registration;
 import com.pm.bookmyshow.repository.PaymentRepository;
@@ -55,8 +56,13 @@ public class PaymentTransactionService {
         payment.setStatus(response.getStatus());
         payment.setGatewayTransactionId(response.getTransactionId());
 
+
         Registration registration = registrationRepository.findById(
                 payment.getRegistrationId()).orElseThrow();
+
+        if(registration.getStatus() == RegistrationStatus.EXPIRED){
+            throw new RegistrationExpiredException("Registration Expired");
+        }
 
         if (response.getStatus() == PaymentStatus.SUCCESS) {
             registration.setStatus(RegistrationStatus.CONFIRMED);
