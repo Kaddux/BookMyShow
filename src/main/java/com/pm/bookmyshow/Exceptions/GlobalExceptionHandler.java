@@ -139,7 +139,7 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(template.getStatusCode()).body(template);
     }
-    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ExceptionHandler(RegistrationExpiredException.class)
     ResponseEntity<ExceptionTemplateBuilder> handleRegistrationExpiredException(RegistrationExpiredException ex) {
 
         ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(

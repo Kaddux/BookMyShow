@@ -125,13 +125,6 @@ public class PaymentService {
 
         List<Payment> payments = new ArrayList<>();
 
-        RazorpayGateway.RazorpayOrder order = razorpayGateway.createOrder(
-                payments.get(0).getId().toString(),
-                total.movePointRight(2).longValueExact(),
-                "INR",
-                registrationIds);
-
-
         for (int index = 0; index < registrationIds.size(); index++) {
             payments.add(transactionService.createPayment(
                     registrationIds.get(index),
@@ -139,6 +132,13 @@ public class PaymentService {
                     request.getPaymentType(),
                     keys.get(index)));
         }
+
+        RazorpayGateway.RazorpayOrder order = razorpayGateway.createOrder(
+                payments.get(0).getId().toString(),
+                total.movePointRight(2).longValueExact(),
+                "INR",
+                registrationIds);
+
 
         transactionService.attachOrder(
                 payments.stream().map(Payment::getId).toList(), order.id());
