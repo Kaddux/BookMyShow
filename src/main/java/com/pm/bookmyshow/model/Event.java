@@ -1,6 +1,9 @@
 package com.pm.bookmyshow.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -34,6 +37,9 @@ public class Event {
 
     @Column(name = "capacity")
     private Integer capacity;
+
+    @Column(name = "price")
+    private Integer price;
 
     @ManyToOne
     @JoinColumn(name = "user_id")

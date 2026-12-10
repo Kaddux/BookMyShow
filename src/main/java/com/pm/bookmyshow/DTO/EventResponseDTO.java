@@ -18,10 +18,10 @@ public class EventResponseDTO {
     Integer capacity;
     Integer seatsLeft;
     Integer seatsBooked;
-    Long registrationCount;
+    Integer price;
 
     public EventResponseDTO(Long id, String title, LocalDateTime eventDate,
-                            String description, String location, Integer capacity, Integer seatsBooked, Integer seatsLeft) {
+                            String description, String location, Integer price,Integer capacity, Integer seatsBooked, Integer seatsLeft) {
         this.id = id;
         this.title = title;
         this.date = eventDate;
@@ -30,5 +30,6 @@ public class EventResponseDTO {
         this.capacity = capacity;
         this.seatsLeft = seatsLeft;
         this.seatsBooked = seatsBooked;
+        this.price = price;
     }
 }

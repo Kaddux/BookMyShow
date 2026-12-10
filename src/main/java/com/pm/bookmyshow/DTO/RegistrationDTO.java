@@ -11,6 +11,5 @@ public class RegistrationDTO {
     @NotNull
     @Positive
     private Long event_id;
-
     private int totalRegistrations;
 }

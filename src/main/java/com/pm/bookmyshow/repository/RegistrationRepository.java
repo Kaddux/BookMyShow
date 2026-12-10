@@ -47,4 +47,6 @@ public interface RegistrationRepository extends JpaRepository<Registration,Long>
     Optional<Registration> findFirstByUserAndEventAndStatusOrderByRegisteredAtAsc(
             User user, Event event, RegistrationStatus status);
 
+    List<Registration> findRegistrationsByStatus(RegistrationStatus status);
+
 }

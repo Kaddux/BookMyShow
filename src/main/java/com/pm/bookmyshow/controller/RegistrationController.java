@@ -13,7 +13,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-// CHANGED: API is served under /registrations (was /api/register).
 @RequestMapping("/registrations")
 @RequiredArgsConstructor
 public class RegistrationController {

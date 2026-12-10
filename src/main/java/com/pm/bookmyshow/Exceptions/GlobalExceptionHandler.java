@@ -74,6 +74,46 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(template.getStatusCode()).body(template);
     }
+    @ExceptionHandler(PaymentStateException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handlePaymentStateException(PaymentStateException ex) {
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.CONFLICT,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
+    @ExceptionHandler(PaymentValidationException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handlePaymentValidationException(PaymentValidationException ex) {
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
+    @ExceptionHandler(PaymentGatewayAuthException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handlePaymentGatewayAuthException(PaymentGatewayAuthException ex) {
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.UNAUTHORIZED,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
+    @ExceptionHandler(PaymentGatewayException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handlePaymentGatewayException(PaymentGatewayException ex) {
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                ex.getMessage()
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+
     @ExceptionHandler(EventSeatsExhausted.class)
     ResponseEntity<ExceptionTemplateBuilder> handleEventSeatsExhausted(EventSeatsExhausted ex) {
         ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(

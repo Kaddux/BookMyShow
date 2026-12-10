@@ -33,7 +33,8 @@ public class EventService {
     private final UserRepository userRepository;
     private final RegistrationRepository registrationRepository;
     private final CacheManager cacheManager;
-
+    private final com.github.benmanes.caffeine.cache.Cache<String,List<EventResponseDTO>>
+            trendCache;
 
     @Transactional
     public EventResponseDTO createEvent(EventRequestDTO event, UUID organizerId) {
@@ -50,6 +51,7 @@ public class EventService {
         ev.setEventDate(event.getEventDate());
         ev.setDescription(event.getDescription());
         ev.setLocation(event.getLocation());
+        ev.setPrice(event.getPrice());
 
         ev.setOrganizer(organizer);
 
@@ -97,13 +99,17 @@ public class EventService {
         evictTrending();
     }
 
-    @Cacheable(value = "trendingEvents")
+    @Cacheable(value = "trendingEvents", sync = true)
     @Transactional(readOnly = true)
     public List<EventResponseDTO> trendingEvents(int size, int page){
-        Pageable pageable = PageRequest.of(page,size);
+        String key = size + "-" + page;
 
-        return eventRepository.findTrendingEvents(RegistrationStatus.CONFIRMED,pageable).stream()
-                .map(this::toEventResponseDTO).toList();
+        return trendCache.get(key, k -> {
+            Pageable pageable = PageRequest.of(page,size);
+            return eventRepository.findTrendingEvents(RegistrationStatus.CONFIRMED,pageable).stream()
+                    .map(this::toEventResponseDTO).toList();
+        });
+
 
     }
     private void evictEvent(Long eventId) {
@@ -140,7 +146,7 @@ public class EventService {
 
         return new EventResponseDTO(
                 event.getId(), event.getTitle(), event.getEventDate(),
-                event.getDescription(), event.getLocation(), capacity,
+                event.getDescription(), event.getLocation(),event.getPrice(), capacity,
                 confirmed,
                 seatsLeft
         );
