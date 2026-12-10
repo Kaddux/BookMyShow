@@ -40,3 +40,4 @@ public interface EventRepository extends JpaRepository<Event,Long> {
 """)
     List<Event> findTrendingEvents(RegistrationStatus status, Pageable pageable);
 }
+

@@ -32,5 +32,10 @@ public class EventRequestDTO {
     @NotNull
     @Min(1)
     @Max(1_000_000)
+    private Integer price;
+
+    @NotNull
+    @Min(1)
+    @Max(1_000_000)
     private Integer capacity;
 }

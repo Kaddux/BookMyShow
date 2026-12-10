@@ -3,6 +3,7 @@ package com.pm.bookmyshow.service;
 
 import com.pm.bookmyshow.DTO.RegistrationDTO;
 import com.pm.bookmyshow.DTO.RegistrationResponseDTO;
+import com.pm.bookmyshow.DTO.RegistrationsPageDTO;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.Exceptions.*;
 import com.pm.bookmyshow.model.Event;
@@ -28,6 +29,8 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class RegistrationService {
+    private static final int HOLD_MINUTES = 10;
+
     private final RegistrationRepository registrationRepository;
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
@@ -46,8 +49,9 @@ public class RegistrationService {
             throw new UserNotFoundException("User Not Found");
         }
 
-        int remaining = event.getCapacity() - registrationRepository.countRegistrationByEventAndStatus(
-                event, RegistrationStatus.CONFIRMED);
+        int remaining = event.getCapacity()
+                - registrationRepository.countRegistrationByEventAndStatus(event, RegistrationStatus.CONFIRMED)
+                - registrationRepository.countRegistrationByEventAndStatus(event, RegistrationStatus.PENDING);
         if (remaining <= 0) {
             throw new EventSeatsExhausted("No more seats left");
         }
@@ -59,18 +63,22 @@ public class RegistrationService {
 
 
         if (reactivate != null) {
-            reactivate.setStatus(RegistrationStatus.CONFIRMED);
+            reactivate.setStatus(RegistrationStatus.PENDING);
             reactivate.setCancelledAt(null);
+            reactivate.setRegisteredAt(LocalDateTime.now());
+            reactivate.setExpiredAt(LocalDateTime.now().plusMinutes(HOLD_MINUTES));
             evictEvent(eventId);
             evictRegistration(reactivate.getId());
+            evictRegistration(reactivate.getUser().getUserId());
             return toRegistrationResponseDTO(reactivate);
         }
 
         Registration registration = new Registration();
         registration.setUser(user);
         registration.setEvent(event);
-        registration.setStatus(RegistrationStatus.CONFIRMED);
+        registration.setStatus(RegistrationStatus.PENDING);
         registration.setRegisteredAt(LocalDateTime.now());
+        registration.setExpiredAt(LocalDateTime.now().plusMinutes(HOLD_MINUTES));
         registrationRepository.save(registration);
 
         List<Registration> registrations = event.getRegistrations();
@@ -82,6 +90,7 @@ public class RegistrationService {
         eventRepository.save(event);
 
         evictEvent(eventId);
+        evictRegistration(userId);
         return toRegistrationResponseDTO(registration);
     }
 
@@ -108,13 +117,16 @@ public class RegistrationService {
                 || !userId.equals(reg.getUser().getUserId())) {
             throw new RegistrationNotFoundException("Registration not found");
         }
-        if (reg.getStatus() == RegistrationStatus.CONFIRMED) {
+        if (reg.getStatus() == RegistrationStatus.CONFIRMED
+                || reg.getStatus() == RegistrationStatus.PENDING) {
             reg.setStatus(RegistrationStatus.CANCELLED);
             reg.setCancelledAt(LocalDateTime.now());
+            reg.setExpiredAt(null);
             registrationRepository.save(reg);
         }
 
         evictEventAndRegistration(eventId, registrationId);
+        evictRegistration(userId);
     }
 
     public Page<RegistrationResponseDTO> getRegistrations(
@@ -122,6 +134,18 @@ public class RegistrationService {
 
         page = Math.max(0, page);
         size = Math.clamp(size, 1, 100);
+
+        String key = userId + ":" + status + ":" + size + ":" + page;
+        Cache pagedCache = cacheManager == null
+                ? null
+                : cacheManager.getCache("registrations_paged");
+
+        if (pagedCache != null) {
+            RegistrationsPageDTO cached = pagedCache.get(key, RegistrationsPageDTO.class);
+            if (cached != null) {
+                return cached.toPage();
+            }
+        }
 
         org.springframework.data.domain.Pageable pageable = PageRequest.of(page, size);
 
@@ -132,7 +156,12 @@ public class RegistrationService {
         if (paged == null) {
             throw new PageNotFoundException("Page Not Found");
         }
-        return paged.map(this::toRegistrationResponseDTO);
+
+        Page<RegistrationResponseDTO> result = paged.map(this::toRegistrationResponseDTO);
+        if (pagedCache != null) {
+            pagedCache.put(key, RegistrationsPageDTO.of(result));
+        }
+        return result;
     }
 
     private void evictEventAndRegistration(Long eventId, Long registrationId) {
@@ -166,6 +195,15 @@ public class RegistrationService {
         Cache registrations = cacheManager.getCache("registrations");
         if (registrations != null) {
             registrations.evict(registrationId);
+        }
+    }
+    private void evictRegistration(UUID userId) {
+        if (cacheManager == null) {
+            return;
+        }
+        Cache registrations = cacheManager.getCache("registrations_paged");
+        if (registrations != null) {
+            registrations.clear();
         }
     }
 
