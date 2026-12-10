@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.stream.Collectors;
 
+import static io.lettuce.core.pubsub.PubSubOutput.Type.message;
+
 @RestControllerAdvice
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
@@ -133,6 +135,16 @@ public class GlobalExceptionHandler {
         ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
                 HttpStatus.BAD_REQUEST,
                 message.isBlank() ? "Request validation failed" : message
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handleRegistrationExpiredException(RegistrationExpiredException ex) {
+
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.UNAUTHORIZED,
+                "This registration has expired, Please register again."
         );
 
         return ResponseEntity.status(template.getStatusCode()).body(template);
