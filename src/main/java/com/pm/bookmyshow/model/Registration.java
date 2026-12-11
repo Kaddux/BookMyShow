@@ -41,4 +41,7 @@ public class Registration {
     @Column(name = "expired_at")
     private LocalDateTime expiredAt;
 
+    @Column(name = "hold_id")
+    private String holdId;
+
 }
