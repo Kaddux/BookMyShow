@@ -18,6 +18,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,6 +68,7 @@ public class RegistrationService {
             reactivate.setCancelledAt(null);
             reactivate.setRegisteredAt(LocalDateTime.now());
             reactivate.setExpiredAt(LocalDateTime.now().plusMinutes(HOLD_MINUTES));
+            reactivate.setHoldId(UUID.randomUUID().toString());
             evictEvent(eventId);
             evictRegistration(reactivate.getId());
             evictRegistration(reactivate.getUser().getUserId());
@@ -79,6 +81,7 @@ public class RegistrationService {
         registration.setStatus(RegistrationStatus.PENDING);
         registration.setRegisteredAt(LocalDateTime.now());
         registration.setExpiredAt(LocalDateTime.now().plusMinutes(HOLD_MINUTES));
+        registration.setHoldId(UUID.randomUUID().toString());
         registrationRepository.save(registration);
 
         List<Registration> registrations = event.getRegistrations();
@@ -122,6 +125,7 @@ public class RegistrationService {
             reg.setStatus(RegistrationStatus.CANCELLED);
             reg.setCancelledAt(LocalDateTime.now());
             reg.setExpiredAt(null);
+            reg.setHoldId(null);
             registrationRepository.save(reg);
         }
 
@@ -162,6 +166,25 @@ public class RegistrationService {
             pagedCache.put(key, RegistrationsPageDTO.of(result));
         }
         return result;
+    }
+
+    @Scheduled(fixedDelayString = "${registration.expiry-sweep-ms:60000}")
+    @Transactional
+    public void expireOverdueRegistrations() {
+        List<Registration> expired = registrationRepository
+                .findByStatusAndExpiredAtBefore(RegistrationStatus.PENDING, LocalDateTime.now());
+
+        for (Registration registration : expired) {
+            registration.setStatus(RegistrationStatus.EXPIRED);
+            registrationRepository.save(registration);
+            evictRegistration(registration.getId());
+            if (registration.getUser() != null) {
+                evictRegistration(registration.getUser().getUserId());
+            }
+            if (registration.getEvent() != null) {
+                evictEvent(registration.getEvent().getId());
+            }
+        }
     }
 
     private void evictEventAndRegistration(Long eventId, Long registrationId) {

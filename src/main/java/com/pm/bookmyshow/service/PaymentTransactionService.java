@@ -1,9 +1,9 @@
 package com.pm.bookmyshow.service;
 
-import com.pm.bookmyshow.DTO.PaymentGatewayResponse;
 import com.pm.bookmyshow.Enum.PaymentStatus;
 import com.pm.bookmyshow.Enum.PaymentType;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
+import com.pm.bookmyshow.Exceptions.PaymentStateException;
 import com.pm.bookmyshow.Exceptions.RegistrationExpiredException;
 import com.pm.bookmyshow.model.Payment;
 import com.pm.bookmyshow.model.Registration;
@@ -16,8 +16,12 @@ import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -32,7 +36,9 @@ public class PaymentTransactionService {
             Long registrationId,
             BigDecimal amount,
             PaymentType method,
-            String idempotencyKey) {
+            String idempotencyKey,
+            String holdId,
+            String gatewayOrderId) {
 
         Payment payment = new Payment();
 
@@ -41,37 +47,86 @@ public class PaymentTransactionService {
         payment.setPaymentMethod(method);
         payment.setStatus(PaymentStatus.CREATED);
         payment.setIdempotencyKey(idempotencyKey);
+        payment.setHoldId(holdId);
+        payment.setGatewayOrderId(gatewayOrderId);
 
         return paymentRepository.save(payment);
     }
 
     @Transactional
-    public Payment updatePaymentStatus(
-            UUID paymentId,
-            PaymentGatewayResponse response) {
-
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow();
-
-        payment.setStatus(response.getStatus());
-        payment.setGatewayTransactionId(response.getTransactionId());
-
-
-        Registration registration = registrationRepository.findById(
-                payment.getRegistrationId()).orElseThrow();
-
-        if(registration.getStatus() == RegistrationStatus.EXPIRED){
-            throw new RegistrationExpiredException("Registration Expired");
+    public List<Payment> confirmPayments(List<UUID> paymentIds, String gatewayTransactionId) {
+        List<Payment> payments = paymentRepository.findAllByIdForUpdate(paymentIds);
+        if (payments.size() != paymentIds.size()) {
+            throw new PaymentStateException("Payment order not found");
         }
 
-        if (response.getStatus() == PaymentStatus.SUCCESS) {
-            registration.setStatus(RegistrationStatus.CONFIRMED);
-            registration.setExpiredAt(null);
-            registrationRepository.save(registration);
+        List<Payment> pending = payments.stream()
+                .filter(payment -> payment.getStatus() != PaymentStatus.SUCCESS)
+                .toList();
+        if (pending.isEmpty()) {
+            return payments;
+        }
+
+        List<Long> registrationIds = pending.stream()
+                .map(Payment::getRegistrationId)
+                .distinct()
+                .sorted()
+                .toList();
+
+        Map<Long, Registration> registrations = registrationRepository
+                .findAllByIdForUpdate(registrationIds)
+                .stream()
+                .collect(Collectors.toMap(Registration::getId, Function.identity()));
+
+        if (registrations.size() != registrationIds.size()) {
+            throw new PaymentStateException("Payment order not found");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Payment payment : pending) {
+            Registration registration = registrations.get(payment.getRegistrationId());
+
+            if (payment.getHoldId() == null
+                    || !payment.getHoldId().equals(registration.getHoldId())) {
+                throw new RegistrationExpiredException(
+                        "Registration Expired, You'll be refunded if any amount deducted");
+            }
+
+            if (registration.getStatus() == RegistrationStatus.EXPIRED
+                    || (registration.getExpiredAt() != null
+                    && registration.getExpiredAt().isBefore(now))) {
+                throw new RegistrationExpiredException(
+                        "Registration Expired, You'll be refunded if any amount deducted");
+            }
+
+            if (registration.getStatus() == RegistrationStatus.CANCELLED) {
+                throw new PaymentStateException("Registration is cancelled");
+            }
+
+            if (registration.getStatus() != RegistrationStatus.PENDING
+                    && registration.getStatus() != RegistrationStatus.CONFIRMED) {
+                throw new PaymentStateException("Registration is not awaiting payment");
+            }
+        }
+
+        for (Payment payment : pending) {
+            Registration registration = registrations.get(payment.getRegistrationId());
+
+            payment.setStatus(PaymentStatus.SUCCESS);
+            payment.setGatewayTransactionId(gatewayTransactionId);
+            paymentRepository.save(payment);
+
+            if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
+                registration.setStatus(RegistrationStatus.CONFIRMED);
+                registration.setExpiredAt(null);
+                registrationRepository.save(registration);
+            }
+
             evictCaches(registration);
         }
 
-        return paymentRepository.save(payment);
+        return payments;
     }
 
     @Transactional
@@ -79,6 +134,9 @@ public class PaymentTransactionService {
         List<Payment> payments = paymentRepository.findAllById(paymentIds);
         for (Payment payment : payments) {
             payment.setGatewayOrderId(gatewayOrderId);
+            if (payment.getStatus() != PaymentStatus.SUCCESS) {
+                payment.setStatus(PaymentStatus.CREATED);
+            }
         }
         paymentRepository.saveAll(payments);
     }

@@ -143,8 +143,18 @@ public class GlobalExceptionHandler {
     ResponseEntity<ExceptionTemplateBuilder> handleRegistrationExpiredException(RegistrationExpiredException ex) {
 
         ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
-                HttpStatus.UNAUTHORIZED,
+                HttpStatus.CONFLICT,
                 "This registration has expired, Please register again."
+        );
+
+        return ResponseEntity.status(template.getStatusCode()).body(template);
+    }
+    @ExceptionHandler(PaymentFailedException.class)
+    ResponseEntity<ExceptionTemplateBuilder> handlePaymentFailedException(PaymentFailedException ex) {
+
+        ExceptionTemplateBuilder template = new ExceptionTemplateBuilder(
+                HttpStatus.PAYMENT_REQUIRED,
+                "Payment failed. Please retry."
         );
 
         return ResponseEntity.status(template.getStatusCode()).body(template);

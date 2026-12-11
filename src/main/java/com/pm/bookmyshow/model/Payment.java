@@ -42,6 +42,9 @@ import java.util.UUID;
 
         private String gatewayTransactionId;
 
+        @Column(name = "hold_id")
+        private String holdId;
+
         private LocalDateTime createdAt;
 
         private LocalDateTime updatedAt;

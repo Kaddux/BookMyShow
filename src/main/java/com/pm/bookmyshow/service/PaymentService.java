@@ -2,8 +2,6 @@ package com.pm.bookmyshow.service;
 
 import com.pm.bookmyshow.DTO.CreateOrderRequestDTO;
 import com.pm.bookmyshow.DTO.CreateOrderResponseDTO;
-import com.pm.bookmyshow.DTO.PaymentGatewayRequest;
-import com.pm.bookmyshow.DTO.PaymentGatewayResponse;
 import com.pm.bookmyshow.DTO.PaymentRequestDTO;
 import com.pm.bookmyshow.DTO.PaymentResponseDTO;
 import com.pm.bookmyshow.DTO.PaymentVerificationDTO;
@@ -22,6 +20,7 @@ import com.pm.bookmyshow.payments.RazorpayGateway;
 import com.pm.bookmyshow.repository.PaymentRepository;
 import com.pm.bookmyshow.repository.RegistrationRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -29,6 +28,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -45,6 +45,10 @@ public class PaymentService {
             PaymentRequestDTO request, UUID userId) {
 
         List<Long> registrationIds = request.getRegistrationIds();
+        List<Registration> registrations = registrationIds.stream()
+                .map(id -> ownedRegistration(id, userId))
+                .toList();
+
         List<String> keys = registrationIds.stream()
                 .map(id -> request.getIdempotencyKey() + "-" + id)
                 .toList();
@@ -53,22 +57,22 @@ public class PaymentService {
                 .findByIdempotencyKey(keys.get(0))
                 .orElse(null);
         if (replay != null) {
+            if (!owns(replay, userId)) {
+                throw new RegistrationNotFoundException("Registration not found");
+            }
             return replayResponse(replay);
         }
 
-        List<Registration> registrations = registrationIds.stream()
-                .map(id -> pendingRegistration(id, userId))
-                .toList();
-
-        BigDecimal total = registrations.stream()
-                .map(this::priceOf)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
         if (razorpayGateway.isEnabled()) {
-            return razorpayResponse(registrationIds, keys, request, total);
+            return razorpayResponse(registrations, keys, request);
         }
 
-        return mockResponse(registrationIds, registrations, keys, request, total);
+        List<Registration> payable = registrations.stream()
+                .map(this::pendingRegistration)
+                .toList();
+        BigDecimal total = totalOf(payable);
+
+        return mockResponse(payable, keys, request, total);
     }
 
     public PaymentResponseDTO verifyPayment(
@@ -81,13 +85,7 @@ public class PaymentService {
         }
 
         for (Payment payment : payments) {
-            Registration registration = registrationRepository
-                    .findById(payment.getRegistrationId())
-                    .orElseThrow(() -> new PaymentStateException("Payment order not found"));
-            if (registration.getUser() == null
-                    || !userId.equals(registration.getUser().getUserId())) {
-                throw new RegistrationNotFoundException("Registration not found");
-            }
+            ownedRegistration(payment.getRegistrationId(), userId);
         }
 
         Payment first = payments.get(0);
@@ -103,53 +101,26 @@ public class PaymentService {
             throw new PaymentValidationException("Payment verification failed");
         }
 
-        PaymentGatewayResponse verified = PaymentGatewayResponse.builder()
-                .transactionId(request.getRazorpayPaymentId())
-                .status(PaymentStatus.SUCCESS)
-                .message("Razorpay payment verified")
-                .build();
+        RazorpayGateway.RazorpayPayment gatewayPayment =
+                razorpayGateway.fetchPayment(request.getRazorpayPaymentId());
 
-        Payment last = first;
-        for (Payment payment : payments) {
-            last = transactionService.updatePaymentStatus(payment.getId(), verified);
+        long expectedAmount = totalOfPayments(payments)
+                .movePointRight(2)
+                .longValueExact();
+
+        if (!request.getRazorpayOrderId().equals(gatewayPayment.orderId())
+                || gatewayPayment.amount() != expectedAmount
+                || !"INR".equals(gatewayPayment.currency())
+                || (!gatewayPayment.captured()
+                && !"captured".equals(gatewayPayment.status()))) {
+            throw new PaymentValidationException("Payment verification failed");
         }
 
-        return toDTO(last);
-    }
+        List<Payment> confirmed = transactionService.confirmPayments(
+                payments.stream().map(Payment::getId).toList(),
+                request.getRazorpayPaymentId());
 
-    private PaymentResponseDTO razorpayResponse(
-            List<Long> registrationIds,
-            List<String> keys,
-            PaymentRequestDTO request,
-            BigDecimal total) {
-
-        List<Payment> payments = new ArrayList<>();
-
-        for (int index = 0; index < registrationIds.size(); index++) {
-            payments.add(transactionService.createPayment(
-                    registrationIds.get(index),
-                    priceOf(registrationIds.get(index)),
-                    request.getPaymentType(),
-                    keys.get(index)));
-        }
-
-        RazorpayGateway.RazorpayOrder order = razorpayGateway.createOrder(
-                payments.get(0).getId().toString(),
-                total.movePointRight(2).longValueExact(),
-                "INR",
-                registrationIds);
-
-
-        transactionService.attachOrder(
-                payments.stream().map(Payment::getId).toList(), order.id());
-
-        return PaymentResponseDTO.builder()
-                .paymentId(payments.get(0).getId())
-                .amount(total)
-                .status(PaymentStatus.CREATED)
-                .orderId(order.id())
-                .keyId(razorpayGateway.getKeyId())
-                .build();
+        return toDTO(confirmed.get(confirmed.size() - 1));
     }
 
     public CreateOrderResponseDTO createCheckoutOrder(CreateOrderRequestDTO request) {
@@ -157,18 +128,23 @@ public class PaymentService {
         if (amount == null || amount < 100) {
             throw new PaymentValidationException("Amount must be at least 100 paise");
         }
+
+        String currency = request.getCurrency();
+        currency = currency == null || currency.isBlank()
+                ? "INR"
+                : currency.trim().toUpperCase(Locale.ROOT);
+        if (!"INR".equals(currency)) {
+            throw new PaymentValidationException("Only INR is supported");
+        }
+
         if (!razorpayGateway.isEnabled()) {
             throw new PaymentGatewayException("Razorpay is not configured");
         }
 
         String receipt = request.getReceipt();
         if (receipt == null || receipt.isBlank()) {
-            receipt = "rcpt_" + UUID.randomUUID().toString().replace("-", "");
+            receipt = receipt();
         }
-        String currency = request.getCurrency();
-        currency = currency == null || currency.isBlank()
-                ? "INR"
-                : currency.trim().toUpperCase(Locale.ROOT);
 
         RazorpayGateway.RazorpayOrder order =
                 razorpayGateway.createOrder(receipt, amount, currency);
@@ -190,6 +166,19 @@ public class PaymentService {
             throw new PaymentValidationException("Payment verification failed");
         }
 
+        RazorpayGateway.RazorpayPayment payment =
+                razorpayGateway.fetchPayment(request.getRazorpayPaymentId());
+        RazorpayGateway.RazorpayOrder order =
+                razorpayGateway.fetchOrder(request.getRazorpayOrderId());
+
+        if (!request.getRazorpayOrderId().equals(payment.orderId())
+                || order.amount() != payment.amount()
+                || !"INR".equals(order.currency())
+                || !"INR".equals(payment.currency())
+                || (!payment.captured() && !"captured".equals(payment.status()))) {
+            throw new PaymentValidationException("Payment verification failed");
+        }
+
         return VerifyPaymentResponseDTO.builder()
                 .success(true)
                 .orderId(request.getRazorpayOrderId())
@@ -198,33 +187,114 @@ public class PaymentService {
                 .build();
     }
 
+    private PaymentResponseDTO razorpayResponse(
+            List<Registration> registrations,
+            List<String> keys,
+            PaymentRequestDTO request) {
+
+        List<Payment> existing = new ArrayList<>();
+        boolean allExist = true;
+
+        for (Registration registration : registrations) {
+            Payment payment = paymentRepository
+                    .findFirstByRegistrationIdAndHoldIdOrderByCreatedAtDesc(
+                            registration.getId(), registration.getHoldId())
+                    .orElse(null);
+            if (payment == null) {
+                allExist = false;
+            } else {
+                existing.add(payment);
+            }
+        }
+
+        if (allExist) {
+            boolean allSuccess = existing.stream()
+                    .allMatch(payment -> payment.getStatus() == PaymentStatus.SUCCESS);
+            if (allSuccess) {
+                return groupResponse(existing, true, null);
+            }
+            registrations.forEach(this::ensureHoldIsLive);
+            return existingResponse(existing);
+        }
+
+        if (existing.stream()
+                .anyMatch(payment -> payment.getStatus() == PaymentStatus.SUCCESS)) {
+            throw new PaymentStateException("Payment is already in progress");
+        }
+
+        List<Registration> payable = registrations.stream()
+                .map(this::pendingRegistration)
+                .toList();
+        BigDecimal total = totalOf(payable);
+
+        RazorpayGateway.RazorpayOrder order = razorpayGateway.createOrder(
+                receipt(),
+                total.movePointRight(2).longValueExact(),
+                "INR",
+                payable.stream().map(Registration::getId).toList());
+
+        List<Payment> payments = new ArrayList<>();
+        List<UUID> attach = new ArrayList<>();
+
+        try {
+            for (int index = 0; index < payable.size(); index++) {
+                Registration registration = payable.get(index);
+                Payment existingPayment = paymentRepository
+                        .findFirstByRegistrationIdAndHoldIdOrderByCreatedAtDesc(
+                                registration.getId(), registration.getHoldId())
+                        .orElse(null);
+
+                if (existingPayment != null) {
+                    payments.add(existingPayment);
+                    attach.add(existingPayment.getId());
+                } else {
+                    payments.add(transactionService.createPayment(
+                            registration.getId(),
+                            priceOf(registration),
+                            request.getPaymentType(),
+                            keys.get(index),
+                            registration.getHoldId(),
+                            order.id()));
+                }
+            }
+        } catch (DataIntegrityViolationException ex) {
+            List<Payment> recovered = existingPayments(payable);
+            if (recovered != null) {
+                return existingResponse(recovered);
+            }
+            throw new PaymentStateException("Payment is already in progress");
+        }
+
+        if (!attach.isEmpty()) {
+            transactionService.attachOrder(attach, order.id());
+        }
+
+        return groupResponse(payments, false, order.id());
+    }
+
     private PaymentResponseDTO mockResponse(
-            List<Long> registrationIds,
             List<Registration> registrations,
             List<String> keys,
             PaymentRequestDTO request,
             BigDecimal total) {
 
-        Payment first = null;
-        for (int index = 0; index < registrationIds.size(); index++) {
-            Payment payment = transactionService.createPayment(
-                    registrationIds.get(index),
-                    priceOf(registrations.get(index)),
+        List<Payment> payments = new ArrayList<>();
+        for (int index = 0; index < registrations.size(); index++) {
+            Registration registration = registrations.get(index);
+            payments.add(transactionService.createPayment(
+                    registration.getId(),
+                    priceOf(registration),
                     request.getPaymentType(),
-                    keys.get(index));
-
-            PaymentGatewayResponse response = paymentGateway.processPayment(
-                    PaymentGatewayRequest.builder()
-                            .paymentReference("PAY" + payment.getId())
-                            .amount(payment.getAmount())
-                            .paymentType(request.getPaymentType())
-                            .build());
-
-            Payment updated = transactionService.updatePaymentStatus(payment.getId(), response);
-            if (first == null) {
-                first = updated;
-            }
+                    keys.get(index),
+                    registration.getHoldId(),
+                    null));
         }
+
+        List<Payment> confirmed = transactionService.confirmPayments(
+                payments.stream().map(Payment::getId).toList(),
+                "PAY" + UUID.randomUUID());
+
+        Payment first = confirmed.get(0);
 
         return PaymentResponseDTO.builder()
                 .paymentId(first.getId())
@@ -234,6 +304,44 @@ public class PaymentService {
                 .build();
     }
 
+    private PaymentResponseDTO existingResponse(List<Payment> payments) {
+        boolean allSuccess = payments.stream()
+                .allMatch(payment -> payment.getStatus() == PaymentStatus.SUCCESS);
+        if (allSuccess) {
+            return groupResponse(payments, true, null);
+        }
+
+        if (payments.stream()
+                .anyMatch(payment -> payment.getStatus() == PaymentStatus.SUCCESS)) {
+            throw new PaymentStateException("Payment is already in progress");
+        }
+
+        String existingOrderId = payments.stream()
+                .map(Payment::getGatewayOrderId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+
+        boolean sameOrder = existingOrderId != null && payments.stream()
+                .allMatch(payment -> Objects.equals(payment.getGatewayOrderId(), existingOrderId));
+
+        String orderId = existingOrderId;
+
+        if (!sameOrder) {
+            RazorpayGateway.RazorpayOrder order = razorpayGateway.createOrder(
+                    receipt(),
+                    totalOfPayments(payments).movePointRight(2).longValueExact(),
+                    "INR",
+                    payments.stream().map(Payment::getRegistrationId).toList());
+            orderId = order.id();
+        }
+
+        transactionService.attachOrder(
+                payments.stream().map(Payment::getId).toList(), orderId);
+
+        return groupResponse(payments, false, orderId);
+    }
+
     private PaymentResponseDTO replayResponse(Payment payment) {
         if (payment.getGatewayOrderId() == null) {
             return toDTO(payment);
@@ -241,23 +349,31 @@ public class PaymentService {
 
         List<Payment> payments = paymentRepository
                 .findByGatewayOrderId(payment.getGatewayOrderId());
-        BigDecimal total = payments.stream()
-                .map(Payment::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (payments.isEmpty()) {
+            return toDTO(payment);
+        }
+
         boolean paid = payments.stream()
                 .allMatch(item -> item.getStatus() == PaymentStatus.SUCCESS);
 
+        return groupResponse(payments, paid, payment.getGatewayOrderId());
+    }
+
+    private PaymentResponseDTO groupResponse(
+            List<Payment> payments, boolean paid, String orderId) {
+        Payment first = payments.get(0);
+
         return PaymentResponseDTO.builder()
-                .paymentId(payment.getId())
-                .amount(total)
+                .paymentId(first.getId())
+                .amount(totalOfPayments(payments))
                 .status(paid ? PaymentStatus.SUCCESS : PaymentStatus.CREATED)
-                .orderId(paid ? null : payment.getGatewayOrderId())
+                .orderId(paid ? null : orderId)
                 .keyId(paid ? null : razorpayGateway.getKeyId())
-                .gatewayTransactionId(payment.getGatewayTransactionId())
+                .gatewayTransactionId(first.getGatewayTransactionId())
                 .build();
     }
 
-    private Registration pendingRegistration(Long registrationId, UUID userId) {
+    private Registration ownedRegistration(Long registrationId, UUID userId) {
         Registration registration = registrationRepository.findById(registrationId)
                 .orElseThrow(() -> new RegistrationNotFoundException("Registration not found"));
 
@@ -266,18 +382,61 @@ public class PaymentService {
             throw new RegistrationNotFoundException("Registration not found");
         }
 
+        return registration;
+    }
+
+    private boolean owns(Payment payment, UUID userId) {
+        return registrationRepository.findById(payment.getRegistrationId())
+                .map(registration -> registration.getUser() != null
+                        && userId.equals(registration.getUser().getUserId()))
+                .orElse(false);
+    }
+
+    private List<Payment> existingPayments(List<Registration> registrations) {
+        List<Payment> payments = new ArrayList<>();
+        for (Registration registration : registrations) {
+            Payment payment = paymentRepository
+                    .findFirstByRegistrationIdAndHoldIdOrderByCreatedAtDesc(
+                            registration.getId(), registration.getHoldId())
+                    .orElse(null);
+            if (payment == null) {
+                return null;
+            }
+            payments.add(payment);
+        }
+        return payments;
+    }
+
+    private Registration pendingRegistration(Registration registration) {
+        ensureHoldIsLive(registration);
+        if (registration.getStatus() != RegistrationStatus.PENDING) {
+            throw new PaymentStateException("Registration is not awaiting payment");
+        }
+        return registration;
+    }
+
+    private void ensureHoldIsLive(Registration registration) {
         if (registration.getStatus() == RegistrationStatus.EXPIRED
                 || (registration.getExpiredAt() != null
                 && registration.getExpiredAt().isBefore(LocalDateTime.now()))) {
             transactionService.expireRegistration(registration.getId());
             throw new PaymentStateException("Payment hold has expired");
         }
-
-        if (registration.getStatus() != RegistrationStatus.PENDING) {
+        if (registration.getStatus() == RegistrationStatus.CANCELLED) {
             throw new PaymentStateException("Registration is not awaiting payment");
         }
+    }
 
-        return registration;
+    private BigDecimal totalOf(List<Registration> registrations) {
+        return registrations.stream()
+                .map(this::priceOf)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal totalOfPayments(List<Payment> payments) {
+        return payments.stream()
+                .map(Payment::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private BigDecimal priceOf(Registration registration) {
@@ -288,9 +447,8 @@ public class PaymentService {
         return BigDecimal.valueOf(price);
     }
 
-    private BigDecimal priceOf(Long registrationId) {
-        return priceOf(registrationRepository.findById(registrationId)
-                .orElseThrow(() -> new RegistrationNotFoundException("Registration not found")));
+    private String receipt() {
+        return "rcpt_" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
     }
 
     private PaymentResponseDTO toDTO(Payment payment) {
