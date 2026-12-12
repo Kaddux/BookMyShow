@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -38,7 +39,12 @@ public interface RegistrationRepository extends JpaRepository<Registration,Long>
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Registration findRegistrationByIdAndEventId(Long id, Long eventId);
 
-
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Registration r set r.status = :expired " +
+            "where r.status = :pending and r.expiredAt < :now")
+    int markExpired(@Param("pending") RegistrationStatus pending,
+                    @Param("expired") RegistrationStatus expired,
+                    @Param("now") LocalDateTime now);
 //    @Query("""
 // SELECT r FROM Registration r
 //           WHERE r.user = :user
@@ -53,15 +59,9 @@ public interface RegistrationRepository extends JpaRepository<Registration,Long>
     // Registration registration = registrationRepository.findById(
     //                payment.getRegistrationId()).orElseThrow();
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Registration findRegistrationsById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Registration r where r.id in :ids order by r.id")
     List<Registration> findAllByIdForUpdate(@Param("ids") Collection<Long> ids);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<Registration> findByStatusAndExpiredAtBefore(
-            RegistrationStatus status, LocalDateTime expiredAt);
 
 }

@@ -34,3 +34,6 @@ WHERE p.registration_id = r.registration_id
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_registration_hold
     ON payments (registration_id, hold_id);
 
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_registration_pending_expiry
+    ON registration (expired_at, status)
+    WHERE status = 'PENDING';
