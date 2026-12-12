@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 
 @Component
 @RequiredArgsConstructor
-public class ExpiredRegistrationPurge {
+public class MarkRegistrationExpired {
 
     private final RegistrationRepository registrationRepository;
     private final CacheManager cacheManager;
