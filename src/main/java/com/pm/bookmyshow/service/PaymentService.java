@@ -15,7 +15,6 @@ import com.pm.bookmyshow.Exceptions.PaymentValidationException;
 import com.pm.bookmyshow.Exceptions.RegistrationNotFoundException;
 import com.pm.bookmyshow.model.Payment;
 import com.pm.bookmyshow.model.Registration;
-import com.pm.bookmyshow.payments.PaymentGateway;
 import com.pm.bookmyshow.payments.RazorpayGateway;
 import com.pm.bookmyshow.repository.PaymentRepository;
 import com.pm.bookmyshow.repository.RegistrationRepository;
@@ -37,7 +36,6 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final RegistrationRepository registrationRepository;
-    private final PaymentGateway paymentGateway;
     private final RazorpayGateway razorpayGateway;
     private final PaymentTransactionService transactionService;
 
