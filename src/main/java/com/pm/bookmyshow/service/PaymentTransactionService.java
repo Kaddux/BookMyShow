@@ -171,9 +171,5 @@ public class PaymentTransactionService {
         if (trending != null) {
             trending.clear();
         }
-        Cache paged = cacheManager.getCache("registrations_paged");
-        if (paged != null) {
-            paged.clear();
-        }
     }
 }

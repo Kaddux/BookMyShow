@@ -3,7 +3,6 @@ package com.pm.bookmyshow.service;
 
 import com.pm.bookmyshow.DTO.RegistrationDTO;
 import com.pm.bookmyshow.DTO.RegistrationResponseDTO;
-import com.pm.bookmyshow.DTO.RegistrationsPageDTO;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.Exceptions.*;
 import com.pm.bookmyshow.model.Event;
@@ -70,7 +69,6 @@ public class RegistrationService {
             reactivate.setHoldId(UUID.randomUUID().toString());
             evictEvent(eventId);
             evictRegistration(reactivate.getId());
-            evictRegistration(reactivate.getUser().getUserId());
             return toRegistrationResponseDTO(reactivate);
         }
 
@@ -92,7 +90,6 @@ public class RegistrationService {
         eventRepository.save(event);
 
         evictEvent(eventId);
-        evictRegistration(userId);
         return toRegistrationResponseDTO(registration);
     }
 
@@ -129,7 +126,6 @@ public class RegistrationService {
         }
 
         evictEventAndRegistration(eventId, registrationId);
-        evictRegistration(userId);
     }
 
     public Page<RegistrationResponseDTO> getRegistrations(
@@ -137,18 +133,6 @@ public class RegistrationService {
 
         page = Math.max(0, page);
         size = Math.clamp(size, 1, 100);
-
-        String key = userId + ":" + status + ":" + size + ":" + page;
-        Cache pagedCache = cacheManager == null
-                ? null
-                : cacheManager.getCache("registrations_paged");
-
-        if (pagedCache != null) {
-            RegistrationsPageDTO cached = pagedCache.get(key, RegistrationsPageDTO.class);
-            if (cached != null) {
-                return cached.toPage();
-            }
-        }
 
         org.springframework.data.domain.Pageable pageable = PageRequest.of(page, size);
 
@@ -160,11 +144,7 @@ public class RegistrationService {
             throw new PageNotFoundException("Page Not Found");
         }
 
-        Page<RegistrationResponseDTO> result = paged.map(this::toRegistrationResponseDTO);
-        if (pagedCache != null) {
-            pagedCache.put(key, RegistrationsPageDTO.of(result));
-        }
-        return result;
+        return paged.map(this::toRegistrationResponseDTO);
     }
 
     private void evictEventAndRegistration(Long eventId, Long registrationId) {
@@ -198,15 +178,6 @@ public class RegistrationService {
         Cache registrations = cacheManager.getCache("registrations");
         if (registrations != null) {
             registrations.evict(registrationId);
-        }
-    }
-    private void evictRegistration(UUID userId) {
-        if (cacheManager == null) {
-            return;
-        }
-        Cache registrations = cacheManager.getCache("registrations_paged");
-        if (registrations != null) {
-            registrations.clear();
         }
     }
 
