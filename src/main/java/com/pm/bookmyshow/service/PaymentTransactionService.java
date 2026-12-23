@@ -1,12 +1,18 @@
 package com.pm.bookmyshow.service;
 
+import com.pm.bookmyshow.DTO.NotificationEventDTO;
+import com.pm.bookmyshow.Enum.NotificationType;
 import com.pm.bookmyshow.Enum.PaymentStatus;
 import com.pm.bookmyshow.Enum.PaymentType;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.Exceptions.PaymentStateException;
 import com.pm.bookmyshow.Exceptions.RegistrationExpiredException;
+import com.pm.bookmyshow.kafka.NotificationEventFactory;
+import com.pm.bookmyshow.kafka.NotificationProducer;
+import com.pm.bookmyshow.model.Event;
 import com.pm.bookmyshow.model.Payment;
 import com.pm.bookmyshow.model.Registration;
+import com.pm.bookmyshow.repository.EventRepository;
 import com.pm.bookmyshow.repository.PaymentRepository;
 import com.pm.bookmyshow.repository.RegistrationRepository;
 import jakarta.transaction.Transactional;
@@ -30,6 +36,8 @@ public class PaymentTransactionService {
     private final PaymentRepository paymentRepository;
     private final RegistrationRepository registrationRepository;
     private final CacheManager cacheManager;
+    private final NotificationProducer notificationProducer;
+    private final NotificationEventFactory factory;
 
     @Transactional
     public Payment createPayment(
@@ -117,10 +125,18 @@ public class PaymentTransactionService {
             payment.setGatewayTransactionId(gatewayTransactionId);
             paymentRepository.save(payment);
 
+
+
             if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
                 registration.setStatus(RegistrationStatus.CONFIRMED);
                 registration.setExpiredAt(null);
                 registrationRepository.save(registration);
+                NotificationEventDTO notification = factory.create(NotificationType.REGISTRATION_CONFIRMED,registration.getEvent().getId(),
+                        new NotificationEventDTO.NotificationPayload(registration.getId(), "REGISTRATION CONFIRMATION",
+                                "Your registration has been confirmed for event " + registration.getEvent().getTitle(),
+                                registration.getUser().getEmail(), registration.getEvent().getTitle()
+                        ));
+                notificationProducer.publish(notification);
             }
 
             evictCaches(registration);
@@ -142,15 +158,17 @@ public class PaymentTransactionService {
     }
 
     @Transactional
-    public void expireRegistration(Long registrationId) {
-        Registration registration = registrationRepository.findById(registrationId)
+    public boolean expireRegistration(Long registrationId) {
+        Registration registration = registrationRepository.findByIdForUpdate(registrationId)
                 .orElseThrow();
 
         if (registration.getStatus() == RegistrationStatus.PENDING) {
             registration.setStatus(RegistrationStatus.EXPIRED);
             registrationRepository.save(registration);
             evictCaches(registration);
+            return true;
         }
+        return false;
     }
 
     private void evictCaches(Registration registration) {

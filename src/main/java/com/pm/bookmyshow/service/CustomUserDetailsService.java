@@ -26,7 +26,6 @@ public class CustomUserDetailsService implements UserDetailsService {
         return new AppUserPrincipal(user);
     }
 
-    // Tokens carry a UUID subject; interactive login still submits an email.
     private User findUser(String usernameOrId) {
         UUID userId = parseUuid(usernameOrId);
         return userId != null

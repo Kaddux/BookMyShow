@@ -20,7 +20,6 @@ public interface EventRepository extends JpaRepository<Event,Long> {
 
     Event findEventById(Long id);
 
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Event e where e.id = :id")
     Event findEventByIdForUpdate(@Param("id") Long id);
