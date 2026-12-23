@@ -39,12 +39,29 @@ public interface RegistrationRepository extends JpaRepository<Registration,Long>
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Registration findRegistrationByIdAndEventId(Long id, Long eventId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Registration r where r.id = :id")
+    Optional<Registration> findByIdForUpdate(@Param("id") Long id);
+
+    @Query("""
+            select r from Registration r
+            join fetch r.event
+            join fetch r.user
+            where r.status = :pending and r.expiredAt < :now
+            order by r.id
+            """)
+    List<Registration> findPendingExpiredBefore(
+            @Param("pending") RegistrationStatus pending,
+            @Param("now") LocalDateTime now);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Registration r set r.status = :expired " +
-            "where r.status = :pending and r.expiredAt < :now")
-    int markExpired(@Param("pending") RegistrationStatus pending,
-                    @Param("expired") RegistrationStatus expired,
-                    @Param("now") LocalDateTime now);
+            "where r.id = :id and r.status = :pending and r.expiredAt < :now")
+    int markExpiredById(
+            @Param("id") Long id,
+            @Param("pending") RegistrationStatus pending,
+            @Param("expired") RegistrationStatus expired,
+            @Param("now") LocalDateTime now);
 //    @Query("""
 // SELECT r FROM Registration r
 //           WHERE r.user = :user

@@ -1,18 +1,15 @@
 package com.pm.bookmyshow.service;
 
-import com.pm.bookmyshow.DTO.CreateOrderRequestDTO;
-import com.pm.bookmyshow.DTO.CreateOrderResponseDTO;
-import com.pm.bookmyshow.DTO.PaymentRequestDTO;
-import com.pm.bookmyshow.DTO.PaymentResponseDTO;
-import com.pm.bookmyshow.DTO.PaymentVerificationDTO;
-import com.pm.bookmyshow.DTO.VerifyPaymentRequestDTO;
-import com.pm.bookmyshow.DTO.VerifyPaymentResponseDTO;
+import com.pm.bookmyshow.DTO.*;
+import com.pm.bookmyshow.Enum.NotificationType;
 import com.pm.bookmyshow.Enum.PaymentStatus;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.Exceptions.PaymentGatewayException;
 import com.pm.bookmyshow.Exceptions.PaymentStateException;
 import com.pm.bookmyshow.Exceptions.PaymentValidationException;
 import com.pm.bookmyshow.Exceptions.RegistrationNotFoundException;
+import com.pm.bookmyshow.kafka.NotificationEventFactory;
+import com.pm.bookmyshow.kafka.NotificationProducer;
 import com.pm.bookmyshow.model.Payment;
 import com.pm.bookmyshow.model.Registration;
 import com.pm.bookmyshow.payments.RazorpayGateway;
@@ -38,6 +35,8 @@ public class PaymentService {
     private final RegistrationRepository registrationRepository;
     private final RazorpayGateway razorpayGateway;
     private final PaymentTransactionService transactionService;
+    private final NotificationProducer notificationProducer;
+    private final NotificationEventFactory factory;
 
     public PaymentResponseDTO initiatePayment(
             PaymentRequestDTO request, UUID userId) {
@@ -417,7 +416,14 @@ public class PaymentService {
         if (registration.getStatus() == RegistrationStatus.EXPIRED
                 || (registration.getExpiredAt() != null
                 && registration.getExpiredAt().isBefore(LocalDateTime.now()))) {
-            transactionService.expireRegistration(registration.getId());
+            if (transactionService.expireRegistration(registration.getId())) {
+                NotificationEventDTO notification = factory.create(NotificationType.REGISTRATION_EXPIRED, registration.getEvent().getId(),
+                        new NotificationEventDTO.NotificationPayload(registration.getId(), "REGISTRATION EXPIRATION",
+                                "Your registration hold has expired for event " + registration.getEvent().getTitle() + ". Please book again.",
+                                registration.getUser().getEmail(), registration.getEvent().getTitle()
+                        ));
+                notificationProducer.publish(notification);
+            }
             throw new PaymentStateException("Payment hold has expired");
         }
         if (registration.getStatus() == RegistrationStatus.CANCELLED) {

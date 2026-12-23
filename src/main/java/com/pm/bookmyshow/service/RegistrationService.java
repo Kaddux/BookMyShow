@@ -1,10 +1,14 @@
 package com.pm.bookmyshow.service;
 
 
+import com.pm.bookmyshow.DTO.NotificationEventDTO;
 import com.pm.bookmyshow.DTO.RegistrationDTO;
 import com.pm.bookmyshow.DTO.RegistrationResponseDTO;
+import com.pm.bookmyshow.Enum.NotificationType;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.Exceptions.*;
+import com.pm.bookmyshow.kafka.NotificationEventFactory;
+import com.pm.bookmyshow.kafka.NotificationProducer;
 import com.pm.bookmyshow.model.Event;
 import com.pm.bookmyshow.model.Registration;
 import com.pm.bookmyshow.model.User;
@@ -34,6 +38,8 @@ public class RegistrationService {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final CacheManager cacheManager;
+    private final NotificationProducer notificationProducer;
+    private final NotificationEventFactory factory;
     
     @Transactional
     public RegistrationResponseDTO registerForEvent(RegistrationDTO registrationDTO, UUID userId) {
@@ -109,7 +115,7 @@ public class RegistrationService {
             throw new RegistrationNotFoundException("Registration not found");
         }
         Long eventId = registration.getEvent().getId();
-        eventRepository.findEventByIdForUpdate(eventId);
+        Event event = eventRepository.findEventByIdForUpdate(eventId);
 
         Registration reg = registrationRepository.findRegistrationByIdAndEventId(registrationId, eventId);
         if (reg == null || userId == null || reg.getUser() == null
@@ -123,8 +129,14 @@ public class RegistrationService {
             reg.setExpiredAt(null);
             reg.setHoldId(null);
             registrationRepository.save(reg);
-        }
 
+            NotificationEventDTO notification = factory.create(NotificationType.REGISTRATION_CANCELLED, eventId,
+                    new NotificationEventDTO.NotificationPayload(registrationId, "REGISTRATION CANCELLATION",
+                            "Your registration has been cancelled for event " + event.getTitle(),
+                            reg.getUser().getEmail(), event.getTitle()
+                    ));
+            notificationProducer.publish(notification);
+        }
         evictEventAndRegistration(eventId, registrationId);
     }
 
