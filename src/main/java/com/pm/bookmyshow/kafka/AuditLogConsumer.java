@@ -28,16 +28,7 @@ public class AuditLogConsumer {
             groupId = "${audit.consumer.group-id:audit-service}"
     )
     public void consume(
-            AuditLogDTO audit,
-            @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
-            @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
-            @Header(KafkaHeaders.OFFSET) long offset) {
-
-        if (auditLogRepository.existsById(audit.getAuditId())) {
-            log.info("Audit event already stored. auditId={} topic={} partition={} offset={}",
-                    audit.getAuditId(), topic, partition, offset);
-            return;
-        }
+            AuditLogDTO audit) {
 
         AuditLog entity = new AuditLog();
         entity.setAuditId(audit.getAuditId());
@@ -58,9 +49,5 @@ public class AuditLogConsumer {
         }
 
         auditLogRepository.save(entity);
-
-        log.info("Audit event stored. auditId={} paymentId={} registrationId={} topic={} partition={} offset={}",
-                audit.getAuditId(), audit.getPaymentId(), audit.getRegistrationId(),
-                topic, partition, offset);
     }
 }
