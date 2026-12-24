@@ -1,12 +1,14 @@
 package com.pm.bookmyshow.service;
 
 
+import com.pm.bookmyshow.DTO.AuditLogDTO;
 import com.pm.bookmyshow.DTO.NotificationEventDTO;
 import com.pm.bookmyshow.DTO.RegistrationDTO;
 import com.pm.bookmyshow.DTO.RegistrationResponseDTO;
 import com.pm.bookmyshow.Enum.NotificationType;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.Exceptions.*;
+import com.pm.bookmyshow.kafka.AuditLogProducer;
 import com.pm.bookmyshow.kafka.NotificationEventFactory;
 import com.pm.bookmyshow.kafka.NotificationProducer;
 import com.pm.bookmyshow.model.Event;
@@ -40,6 +42,7 @@ public class RegistrationService {
     private final CacheManager cacheManager;
     private final NotificationProducer notificationProducer;
     private final NotificationEventFactory factory;
+    private final AuditLogProducer auditLogProducer;
     
     @Transactional
     public RegistrationResponseDTO registerForEvent(RegistrationDTO registrationDTO, UUID userId) {
@@ -73,6 +76,13 @@ public class RegistrationService {
             reactivate.setRegisteredAt(LocalDateTime.now());
             reactivate.setExpiredAt(LocalDateTime.now().plusMinutes(HOLD_MINUTES));
             reactivate.setHoldId(UUID.randomUUID().toString());
+            auditLogProducer.publishAudit(AuditLogDTO.builder()
+                    .auditId(UUID.randomUUID())
+                    .eventId(reactivate.getEvent().getId())
+                    .userId(reactivate.getUser().getUserId())
+                    .registrationId(reactivate.getId())
+                    .createdAt(LocalDateTime.now())
+                    .build());
             evictEvent(eventId);
             evictRegistration(reactivate.getId());
             return toRegistrationResponseDTO(reactivate);
@@ -94,6 +104,14 @@ public class RegistrationService {
         registrations.add(registration);
         event.setRegistrations(registrations);
         eventRepository.save(event);
+
+        auditLogProducer.publishAudit(AuditLogDTO.builder()
+                .auditId(UUID.randomUUID())
+                .eventId(registration.getEvent().getId())
+                .userId(registration.getUser().getUserId())
+                .registrationId(registration.getId())
+                .createdAt(LocalDateTime.now())
+                .build());
 
         evictEvent(eventId);
         return toRegistrationResponseDTO(registration);
@@ -136,6 +154,13 @@ public class RegistrationService {
                             reg.getUser().getEmail(), event.getTitle()
                     ));
             notificationProducer.publish(notification);
+            auditLogProducer.publishAudit(AuditLogDTO.builder()
+                    .auditId(UUID.randomUUID())
+                    .eventId(eventId)
+                    .userId(reg.getUser().getUserId())
+                    .registrationId(reg.getId())
+                    .createdAt(LocalDateTime.now())
+                    .build());
         }
         evictEventAndRegistration(eventId, registrationId);
     }

@@ -1,5 +1,6 @@
 package com.pm.bookmyshow.service;
 
+import com.pm.bookmyshow.DTO.AuditLogDTO;
 import com.pm.bookmyshow.DTO.NotificationEventDTO;
 import com.pm.bookmyshow.Enum.NotificationType;
 import com.pm.bookmyshow.Enum.PaymentStatus;
@@ -7,6 +8,8 @@ import com.pm.bookmyshow.Enum.PaymentType;
 import com.pm.bookmyshow.Enum.RegistrationStatus;
 import com.pm.bookmyshow.Exceptions.PaymentStateException;
 import com.pm.bookmyshow.Exceptions.RegistrationExpiredException;
+import com.pm.bookmyshow.kafka.AuditLogProducer;
+import com.pm.bookmyshow.kafka.AuditLoggerFactory;
 import com.pm.bookmyshow.kafka.NotificationEventFactory;
 import com.pm.bookmyshow.kafka.NotificationProducer;
 import com.pm.bookmyshow.model.Event;
@@ -38,6 +41,8 @@ public class PaymentTransactionService {
     private final CacheManager cacheManager;
     private final NotificationProducer notificationProducer;
     private final NotificationEventFactory factory;
+    private final AuditLogProducer auditLogProducer;
+    private final AuditLoggerFactory auditLoggerFactory;
 
     @Transactional
     public Payment createPayment(
@@ -58,7 +63,12 @@ public class PaymentTransactionService {
         payment.setHoldId(holdId);
         payment.setGatewayOrderId(gatewayOrderId);
 
-        return paymentRepository.save(payment);
+        Payment saved = paymentRepository.save(payment);
+        Registration registration = registrationRepository.findById(registrationId).orElse(null);
+        if (registration != null) {
+            auditLogProducer.publishAudit(auditLoggerFactory.create(saved, registration));
+        }
+        return saved;
     }
 
     @Transactional
@@ -125,8 +135,6 @@ public class PaymentTransactionService {
             payment.setGatewayTransactionId(gatewayTransactionId);
             paymentRepository.save(payment);
 
-
-
             if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
                 registration.setStatus(RegistrationStatus.CONFIRMED);
                 registration.setExpiredAt(null);
@@ -138,6 +146,8 @@ public class PaymentTransactionService {
                         ));
                 notificationProducer.publish(notification);
             }
+
+            auditLogProducer.publishAudit(auditLoggerFactory.create(payment, registration));
 
             evictCaches(registration);
         }
@@ -165,6 +175,13 @@ public class PaymentTransactionService {
         if (registration.getStatus() == RegistrationStatus.PENDING) {
             registration.setStatus(RegistrationStatus.EXPIRED);
             registrationRepository.save(registration);
+            auditLogProducer.publishAudit(AuditLogDTO.builder()
+                    .auditId(UUID.randomUUID())
+                    .eventId(registration.getEvent().getId())
+                    .userId(registration.getUser().getUserId())
+                    .registrationId(registration.getId())
+                    .createdAt(LocalDateTime.now())
+                    .build());
             evictCaches(registration);
             return true;
         }
